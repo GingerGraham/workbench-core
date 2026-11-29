@@ -4,6 +4,27 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A module whose manifest has a comment after `core_api` is no longer held
+  at every Core API version.** `wb add` and `wb update` read
+  `core_api: ">=1.14 <2.0"  # why` as one string, quotes and comment included,
+  and reported "unrecognised clause". An inline `# comment` after `version`,
+  `branch`, `tag`, `core_api` or `sync.enabled` is now read correctly. This
+  held `workbench-distro` on every host; the module has also moved its comment
+  onto its own line, which older cores read correctly.
+- **After a core update, the rest of the sync runs on the new release.** It
+  was meant to, but on an installed host the hand-over to the new release
+  never happened, so the remaining modules were checked against the old
+  release's Core API, and core's follow-up `wb apply` ran the old code. A
+  module needing the new Core API was held until the next sync.
+- **`wb add`, `wb track` and `wb revert` check a module against the Core API
+  of the running release,** as `wb update` already did, not against a value an
+  earlier release left in the version file.
+- **The module CI manifest check now fails when `version` or `core_api` reads
+  differently in workbench-core and in a YAML parser.** It passed distro's
+  commented line, which workbench-core then misread.
+
 ## [2.34.0] - 2026-11-27
 
 ### Added

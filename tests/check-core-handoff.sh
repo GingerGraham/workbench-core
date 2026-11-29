@@ -10,6 +10,8 @@
 #
 # Core's fixture snapshot carries a stub bin/wb that records how it was
 # called — the real convergence machinery is tests/check-core-auto-apply.sh's.
+# Section 8 runs a real copy of bin/wb through a 'current' link, as installed
+# hosts do (D135).
 #
 # SC2015: '[[ cond ]] && ok || fail' is this suite's assertion idiom.
 # shellcheck disable=SC2015
@@ -215,6 +217,73 @@ _wb_cmd_update "" >"${WORK}/7.log" 2>&1
 [[ "$(_workbench_core_api_version)" == "${_WB_CORE_API_VERSION_CURRENT}" ]] \
     && ok "'wb update' sets CORE_API_VERSION to what the running code provides" \
     || fail "CORE_API_VERSION is $(_workbench_core_api_version)"
+
+# ── 8. Through a 'current' link, the way an installed host runs (D135). ────
+# ~/.local/bin/wb points at <core>/current/bin/wb, so a running wb's WB_ROOT is
+# the logical <core>/current. Core's sync swaps that link to the new snapshot,
+# and a comparison against WB_ROOT afterwards saw the new snapshot on both
+# sides: the handoff never fired and the old release synced everything else.
+# Sections 1-7 run bin/wb from the repo, which has no such link, so they never
+# saw it. Here a real copy of this checkout is the running release, started
+# through the link, in a host of its own.
+LINKED="${WORK}/linked"
+mkdir -p "${LINKED}/home/.local/bin"
+# install_real_release — the running release: a real copy of this checkout in
+# place of whatever snapshot core's 'current' points at, the way bootstrap
+# leaves it. Uses the caller's XDG_DATA_HOME.
+install_real_release() {
+    local snap
+    snap="$(builtin cd -P -- "$(workbench_module_current_dir core)" && pwd -P)"
+    chmod -R u+w "${snap}"
+    find "${snap}" -mindepth 1 -delete
+    (cd "${REPO_ROOT}" && tar --exclude=.git -cf - .) | (cd "${snap}" && tar -xf -)
+}
+LINK_ENV=(HOME="${LINKED}/home" XDG_DATA_HOME="${LINKED}/data" XDG_CONFIG_HOME="${LINKED}/config" CALLS="${LINKED}/calls")
+(
+    export HOME="${LINKED}/home" XDG_DATA_HOME="${LINKED}/data" XDG_CONFIG_HOME="${LINKED}/config"
+    make_repo "${LINKED}/core-src" "${LINKED}/core.git" true
+    make_repo "${LINKED}/widget-src" "${LINKED}/widget.git" false
+    setup_module core "${LINKED}/core.git"
+    setup_module widgetco "${LINKED}/widget.git"
+    _workbench_ensure_version_file
+    _workbench_scheduler_conf_set SCHEDULER_ENABLED true
+    _workbench_scheduler_conf_set RELEASE_COOLDOWN_DAYS 0
+    workbench_sync_module core setup
+    workbench_sync_module widgetco setup
+    install_real_release
+    ln -s "$(workbench_module_current_dir core)/bin/wb" "${HOME}/.local/bin/wb"
+) >"${LINKED}/setup.log" 2>&1
+sha_in_linked() { XDG_DATA_HOME="${LINKED}/data" workbench_module_conf_get "$1" RESOLVED_SHA ""; }
+
+new_tag "${LINKED}/core-src" v1.1.0
+new_tag "${LINKED}/widget-src" v1.1.0
+before_c="$(sha_in_linked core)"
+before_w="$(sha_in_linked widgetco)"
+: > "${LINKED}/calls"
+env "${LINK_ENV[@]}" PATH="${PATH}" "${LINKED}/home/.local/bin/wb" update >"${LINKED}/8.log" 2>&1
+rc=$?
+[[ "$(sha_in_linked core)" != "${before_c}" ]] \
+    && ok "through the link: core was updated to the new release" \
+    || { fail "through the link: core didn't update"; cat "${LINKED}/8.log" "${LINKED}/setup.log"; }
+[[ "$(cat "${LINKED}/calls")" == "__sync-continue manual ${before_c} widgetco" ]] \
+    && ok "through the link: 'wb update' hands the remaining modules to the new release's wb" \
+    || { fail "through the link: handoff call '$(cat "${LINKED}/calls")' (rc ${rc})"; cat "${LINKED}/8.log"; }
+[[ "$(sha_in_linked widgetco)" == "${before_w}" ]] \
+    && ok "through the link: the old process left the handed-off modules alone" \
+    || fail "through the link: the old process synced widgetco itself"
+grep -q "continuing with its new release" "${LINKED}/8.log" \
+    && ok "through the link: the handoff is logged" || fail "through the link: no handoff log line"
+
+# 'wb update core' ends with core's convergence pass, which runs the new wb the
+# same way, off the same comparison. The release that is running is the real
+# one again, since the update above left the stub in 'current'.
+XDG_DATA_HOME="${LINKED}/data" install_real_release
+: > "${LINKED}/calls"
+new_tag "${LINKED}/core-src" v1.2.0
+env "${LINK_ENV[@]}" PATH="${PATH}" "${LINKED}/home/.local/bin/wb" update core >"${LINKED}/8b.log" 2>&1
+[[ "$(cat "${LINKED}/calls")" == "apply" ]] \
+    && ok "through the link: core's convergence pass runs the new release's 'wb apply'" \
+    || { fail "through the link: convergence call '$(cat "${LINKED}/calls")'"; cat "${LINKED}/8b.log"; }
 
 echo
 if [[ "${FAILED}" -eq 0 ]]; then

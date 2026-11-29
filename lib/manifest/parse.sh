@@ -87,13 +87,24 @@ workbench_manifest_expected_version() {
 # Reads a bare top-level scalar (version, branch, core_api). Strips
 # surrounding quotes and whitespace. Ported from install.sh's
 # _read_yaml_scalar(), unchanged.
+# A quoted value ends at its closing quote; anything after it may only be
+# whitespace and a comment. An unquoted value ends at the first ' #'. A '#'
+# inside quotes, or with no space before it (url#frag), is part of the value:
+# the same rule YAML uses and workbench_manifest_info_description applies (D135).
+# Escapes inside quotes (\" and '') are left as written, as before.
+# Separate -e expressions so 't' (branch to end) means the same in GNU and
+# BSD sed: BSD reads 't;' as a branch to a label named ';'.
 workbench_manifest_scalar() {
     local key="$1" file="$2"
     [[ -f "${file}" ]] || return 1
     grep "^${key}:" "${file}" 2>/dev/null \
         | head -n 1 \
         | sed "s/^${key}: *//" \
-        | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/' \
+        | sed -E \
+            -e 's/^"(([^"\\]|\\.)*)"[[:space:]]*(#.*)?$/\1/' -e t \
+            -e "s/^'(([^']|'')*)'[[:space:]]*(#.*)?\$/\\1/" -e t \
+            -e 's/^#.*$//' \
+            -e 's/[[:space:]]+#.*$//' \
         | sed -E 's/[[:space:]]+$//'
 }
 
@@ -114,7 +125,8 @@ workbench_manifest_sync_enabled() {
             exit
         }
     ' "${file}")"
-    val="$(printf '%s' "${val}" | tr -d '"'"'"'' | sed -E 's/[[:space:]]+$//')"
+    # Comment first, then quotes: 'true  # x' and '"true" # x' both read true (D135).
+    val="$(printf '%s' "${val}" | sed -E 's/[[:space:]]+#.*$//' | tr -d '"'"'"'' | sed -E 's/[[:space:]]+$//')"
     printf '%s\n' "${val:-true}"
 }
 

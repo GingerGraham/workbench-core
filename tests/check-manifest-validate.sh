@@ -574,6 +574,79 @@ _d82_case block-adopt fail "adopt must use flow form" "layers: a block-style ado
       - files/legacy
 EOF
 
+# ── The engine's reader and yq must agree on version and core_api (D135) ───
+# The engine reads these with grep/sed (lib/manifest/parse.sh); this script
+# reads them with yq. A value only yq can read passed here and was then
+# misread on every host. The reader is run from beside this script, so each
+# case gets its own copy of validate.sh with the parse.sh it should see.
+_d135_dir() {
+    local dir="${WORK}/d135-$1"
+    mkdir -p "${dir}/lib" "${dir}/mod"
+    cp "${VALIDATE}" "${dir}/lib/validate.sh"
+    printf '%s' "${dir}"
+}
+_d135_manifest() {
+    printf 'version: 2\nbranch: main\n%s\n' "$1" > "$2/mod/workbench.yml"
+}
+
+# A commented core_api: both readers agree now, so it validates.
+D="$(_d135_dir fixed)"
+cp "${REPO_ROOT}/lib/manifest/parse.sh" "${D}/lib/parse.sh"
+_d135_manifest 'core_api: ">=1.0 <2.0"  # why (D1); and more' "${D}"
+if "${D}/lib/validate.sh" "${D}/mod/workbench.yml" >"${WORK}/d135-fixed.log" 2>&1; then
+    ok "D135: an inline comment on core_api reads the same in the engine and in yq, so it validates"
+else
+    fail "D135: a commented core_api was refused with this tree's reader"; cat "${WORK}/d135-fixed.log"
+fi
+
+# The reader disagreeing with yq (here the pre-fix behaviour, injected): an error.
+D="$(_d135_dir injected)"
+cat > "${D}/lib/parse.sh" <<'EOF'
+workbench_manifest_scalar() { printf '%s\n' '">=1.0 <2.0"  # why'; }
+EOF
+_d135_manifest 'core_api: ">=1.0 <2.0"  # why' "${D}"
+if "${D}/lib/validate.sh" "${D}/mod/workbench.yml" >"${WORK}/d135-injected.log" 2>&1; then
+    fail "D135: a reader that disagrees with yq on core_api passed"
+elif grep -q "core_api: workbench reads '\"" "${WORK}/d135-injected.log" && grep -q "YAML says '>=1.0 <2.0'" "${WORK}/d135-injected.log"; then
+    ok "D135: when the engine's reader and yq disagree on core_api, validation fails and says what each read"
+else
+    fail "D135: the disagreement was refused without the expected message"; cat "${WORK}/d135-injected.log"
+fi
+
+# Same for version.
+D="$(_d135_dir version)"
+cat > "${D}/lib/parse.sh" <<'EOF'
+workbench_manifest_scalar() { case "$1" in version) printf '%s\n' '2  # c' ;; *) printf '\n' ;; esac; }
+EOF
+_d135_manifest 'core_api: ">=1.0 <2.0"' "${D}"
+if "${D}/lib/validate.sh" "${D}/mod/workbench.yml" >"${WORK}/d135-version.log" 2>&1; then
+    fail "D135: a reader that disagrees with yq on version passed"
+elif grep -q "version: workbench reads '2  # c', YAML says '2'" "${WORK}/d135-version.log"; then
+    ok "D135: ...and the same for version"
+else
+    fail "D135: the version disagreement was refused without the expected message"; cat "${WORK}/d135-version.log"
+fi
+
+# A manifest both readers agree on, with its comment on its own line.
+D="$(_d135_dir agree)"
+cp "${REPO_ROOT}/lib/manifest/parse.sh" "${D}/lib/parse.sh"
+_d135_manifest '# why
+core_api: ">=1.0 <2.0"' "${D}"
+if "${D}/lib/validate.sh" "${D}/mod/workbench.yml" >"${WORK}/d135-agree.log" 2>&1 && ! grep -q 'workbench reads' "${WORK}/d135-agree.log"; then
+    ok "D135: a manifest with its comment on its own line validates with no disagreement"
+else
+    fail "D135: an agreed manifest failed"; cat "${WORK}/d135-agree.log"
+fi
+
+# A lone copy of validate.sh (no parse.sh beside it): a warning, not a failure.
+D="$(_d135_dir lone)"
+_d135_manifest 'core_api: ">=1.0 <2.0"' "${D}"
+if "${D}/lib/validate.sh" "${D}/mod/workbench.yml" >"${WORK}/d135-lone.log" 2>&1 && grep -q "parse.sh isn't beside this script" "${WORK}/d135-lone.log"; then
+    ok "D135: without parse.sh beside it, validation warns that the comparison was skipped"
+else
+    fail "D135: a lone validate.sh didn't warn and pass"; cat "${WORK}/d135-lone.log"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
