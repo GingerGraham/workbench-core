@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.34.1] - 2026-11-29
+
 ### Fixed
 
 - **A module whose manifest has a comment after `core_api` is no longer held
