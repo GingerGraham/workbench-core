@@ -161,6 +161,13 @@ any `register:` block is ignored. Core checks this range **before** sourcing
 any of the module's `register.shell[]` files, and refuses loudly (not a
 silent skip) if it isn't satisfied by the running Core API version.
 
+**Comments on top-level scalars.** Put a comment about `version`, `branch`,
+`tag` or `core_api` on its own line above the key. From this release the
+engine reads an inline `# comment` correctly, but older cores misread it as
+part of the value, and a module has to sync on those cores too. The module CI
+check (`lib/manifest/validate.sh`) reports a `version` or `core_api` that the
+engine's reader and a YAML parser read differently.
+
 ## `sync.enabled`
 
 ```yaml

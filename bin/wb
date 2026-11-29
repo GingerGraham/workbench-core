@@ -31,6 +31,11 @@ unset _wb_self_dir
 WB_BIN_DIR="$(builtin cd -- "$(dirname -- "${_wb_self}")" >/dev/null 2>&1 && pwd)"
 unset _wb_self
 WB_ROOT="$(builtin cd -- "${WB_BIN_DIR}/.." >/dev/null 2>&1 && pwd)"
+# The snapshot this process is actually running from, resolved now. WB_ROOT
+# is usually the logical <core>/current, which follows the link to the new
+# snapshot once core's sync swaps it; comparing against that after the swap
+# always matched, so the D85 handoff never fired on installed hosts (D135).
+_WB_ROOT_PHYSICAL="$(builtin cd -- "${WB_BIN_DIR}/.." >/dev/null 2>&1 && pwd -P)"
 LIB="${WB_ROOT}/lib"
 export WORKBENCH_CORE_INSTALL_DIR="${WB_ROOT}"
 
@@ -728,7 +733,9 @@ _wb_core_next_wb() {
     workbench_is_registered core || return 0
     next="$(workbench_module_current_dir core)/bin/wb"
     [[ -x "${next}" ]] || return 0
-    [[ "$(builtin cd -- "$(dirname -- "${next}")/.." >/dev/null 2>&1 && pwd -P)" == "$(builtin cd -- "${WB_ROOT}" >/dev/null 2>&1 && pwd -P)" ]] && return 0
+    # Against the physical root captured at startup, not WB_ROOT: after core's
+    # swap the logical <core>/current names the new snapshot too (D135).
+    [[ "$(builtin cd -- "$(dirname -- "${next}")/.." >/dev/null 2>&1 && pwd -P)" == "${_WB_ROOT_PHYSICAL}" ]] && return 0
     grep -q '__sync-continue)' "${next}" 2>/dev/null || return 0
     printf '%s\n' "${next}"
 }

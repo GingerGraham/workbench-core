@@ -270,6 +270,9 @@ workbench_cmd_revert() {
     held_before="$(workbench_module_conf_get "${name}" HELD_CORE_API "")"
 
     workbench_module_conf_set "${name}" TRACK_MODE "${new_mode}"
+    # D36: gate against what the running code provides, not a value an
+    # earlier release left in the version file (D135).
+    _workbench_sync_version_facts
     if ! workbench_sync_module "${name}" "track" "${label}|${sha}"; then
         workbench_module_conf_set "${name}" TRACK_MODE "${old_mode}"
         workbench_module_conf_set "${name}" HELD_CORE_API "${held_before}"

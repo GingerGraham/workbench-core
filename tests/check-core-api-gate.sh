@@ -37,7 +37,7 @@ mkdir -p "${HOME}"
 WB="${REPO_ROOT}/bin/wb"
 # shellcheck source=bin/wb
 source "${WB}" >"${WORK}/source.log" 2>&1
-_wb_require modules/add.sh
+_wb_require modules/add.sh modules/track.sh
 _workbench_ensure_version_file
 
 REAL_API="$(_workbench_core_api_version)"
@@ -176,6 +176,59 @@ else
     cat "${WORK}/apply.log"
     cat "${REGLIST}"
 fi
+
+# ── 'wb add' and 'wb track' restate the Core API before they gate (D135). ──
+# 'wb update' and 'wb apply' always did (D36). 'wb add' and 'wb track' went
+# straight to the engine, so they checked the gate against whatever an earlier
+# release had left in the version file: a host that reached a new core through
+# a sync run by older code still said 1.13 and was refused a module that needs
+# what the running release provides. Unlike the cases above, these call the
+# command functions themselves, with the version file left stale.
+CURRENT_API="${_WB_CORE_API_VERSION_CURRENT}"
+NEEDS_CURRENT=">=${CURRENT_API} <2.0"
+SAVED_SRC="${SRC}"; SAVED_BARE="${BARE}"
+SRC="${WORK}/src-restate"
+BARE="${WORK}/restate.git"
+mkdir -p "${SRC}"
+git init -q --bare "${BARE}"
+git clone -q "${BARE}" "${SRC}" 2>/dev/null
+RESTATE_DIR="${XDG_DATA_HOME}/workbench/modules/restate-mod"
+
+write_release "${NEEDS_CURRENT}" v1.0.0
+fake_api 1.0
+workbench_cmd_add restate-mod "${BARE}" --private >"${WORK}/restate-add.log" 2>&1
+workbench_sync_module restate-mod manual >"${WORK}/restate-sync.log" 2>&1
+
+if [[ "$(_workbench_core_api_version)" == "${CURRENT_API}" ]]; then
+    ok "'wb add' restates a stale version file (1.0 -> ${CURRENT_API}) before syncing"
+else
+    fail "'wb add' left CORE_API_VERSION at $(_workbench_core_api_version)"
+fi
+if [[ -z "$(workbench_module_conf_get restate-mod HELD_CORE_API "")" && -s "${RESTATE_DIR}/register.list" ]]; then
+    ok "'wb add' adopts a module that needs ${NEEDS_CURRENT}, not held on the stale value"
+else
+    fail "'wb add' held restate-mod: HELD_CORE_API='$(workbench_module_conf_get restate-mod HELD_CORE_API "")'"
+    cat "${WORK}/restate-add.log"
+fi
+
+write_release "${NEEDS_CURRENT}" v2.0.0
+restate_sha_before="$(workbench_module_conf_get restate-mod RESOLVED_SHA "")"
+fake_api 1.0
+workbench_cmd_track restate-mod --tag v2.0.0 >"${WORK}/restate-track.log" 2>&1
+if [[ "$(_workbench_core_api_version)" == "${CURRENT_API}" ]]; then
+    ok "'wb track' restates a stale version file before syncing"
+else
+    fail "'wb track' left CORE_API_VERSION at $(_workbench_core_api_version)"
+fi
+if [[ -z "$(workbench_module_conf_get restate-mod HELD_CORE_API "")" \
+    && "$(workbench_module_conf_get restate-mod RESOLVED_SHA "")" != "${restate_sha_before}" ]] \
+    && grep -q 'v2.0.0' "${RESTATE_DIR}/current/shell/gate.sh"; then
+    ok "'wb track' moves the module to a release that needs ${NEEDS_CURRENT}"
+else
+    fail "'wb track' didn't adopt v2.0.0"
+    cat "${WORK}/restate-track.log"
+fi
+SRC="${SAVED_SRC}"; BARE="${SAVED_BARE}"
 
 echo
 if [[ "${FAILED}" -eq 0 ]]; then

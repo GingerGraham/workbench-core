@@ -134,6 +134,9 @@ workbench_cmd_track() {
 
     workbench_module_conf_set "${name}" TRACK_MODE "${new_mode}"
     log_info "wb track: '${name}' now tracking ${new_mode} (was ${current_mode}) — syncing now..."
+    # D36: gate against what the running code provides, not a value an
+    # earlier release left in the version file (D135).
+    _workbench_sync_version_facts
     # A failed sync must not leave the new mode recorded: the module would
     # still be on its old version, and a retry would stop at the "already
     # tracking" no-op above (docs/decisions-log.md D108). A Core API hold

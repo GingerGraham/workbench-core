@@ -207,6 +207,9 @@ workbench_cmd_add() {
     fi
 
     log_info "wb add: registered '${name}' (${url}), fetching..."
+    # D36: gate against what the running code provides, not a value an
+    # earlier release left in the version file (D135).
+    _workbench_sync_version_facts
     if ! workbench_sync_module "${name}" "stage"; then
         log_warn "wb add: '${name}' registered, but the initial sync failed — it will retry on the next cycle (see 'wb update ${name}')"
         [[ "${use_files}" == "true" ]] && log_warn "wb add: --use-files skipped — run 'wb add ${name} --use-files' once it has synced"
@@ -373,6 +376,9 @@ _wb_add_returning() {
         workbench_ssh_bootstrap_module "${name}"
     fi
 
+    # D36: gate against what the running code provides, not a value an
+    # earlier release left in the version file (D135).
+    _workbench_sync_version_facts
     case "${choice}" in
         latest)
             local held_before

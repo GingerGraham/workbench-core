@@ -466,6 +466,30 @@ else
     info "core_api not declared — register: entries (if any) will be ignored by workbench-core (deploy/sync-only, legacy-compatible manifest)."
 fi
 
+# The engine reads these with workbench_manifest_scalar (grep/sed), not yq.
+# A value only yq can read passes here and is then misread on every host
+# (D135: distro's commented core_api was held everywhere since v0.1.0).
+# The reader is run from lib/manifest/parse.sh beside this script, in a
+# subshell so its function names can't collide with the copies above. Module
+# CI runs this from a full workbench-core checkout, where it is always there;
+# a lone copy of this file skips the comparison with a warning.
+_parse_sh="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)/parse.sh"
+# shellcheck disable=SC1090  # path computed from this script's own location
+if [[ -f "${_parse_sh}" ]] && ( source "${_parse_sh}" >/dev/null 2>&1 && declare -F workbench_manifest_scalar >/dev/null 2>&1 ); then
+    for _key in version core_api; do
+        _yq_val="$(yq eval ".${_key} // \"\"" "${MANIFEST}")"
+        # shellcheck disable=SC1090  # same computed path
+        _rt_val="$( source "${_parse_sh}" >/dev/null 2>&1; workbench_manifest_scalar "${_key}" "${MANIFEST}" )"
+        if [[ "${_yq_val}" != "${_rt_val}" ]]; then
+            err "${_key}: workbench reads '${_rt_val}', YAML says '${_yq_val}'. Put comments on their own line (contracts/manifest-spec.md)."
+        fi
+    done
+    unset _key _yq_val _rt_val
+else
+    warn "lib/manifest/parse.sh isn't beside this script, so version and core_api weren't compared with the reader the engine uses."
+fi
+unset _parse_sh
+
 _sync_enabled=$(yq eval '.sync.enabled' "${MANIFEST}")
 if [[ -n "${_sync_enabled}" && "${_sync_enabled}" != "null" ]]; then
     if [[ "${_sync_enabled}" != "true" && "${_sync_enabled}" != "false" ]]; then

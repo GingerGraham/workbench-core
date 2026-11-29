@@ -229,6 +229,65 @@ workbench_manifest_paths_safe "${LAYERDIR}/wb.yml" demo >/dev/null 2>&1 \
     && fail "paths_safe accepted a missing layer src" || ok "paths_safe refuses a layer src missing from the snapshot"
 rm -rf "${LAYERDIR}"
 
+# ── Trailing comments on top-level scalars (D135) ────────────────────────────
+# 'core_api: "..."  # why' used to come back whole, quotes and comment included,
+# so the Core API check never matched. A comment ends an unquoted value at the
+# first ' #' and follows a quoted one; '#' inside quotes, or glued to a word
+# (url#frag), is part of the value. The same expressions run under BSD sed in
+# the macOS job, hence the separate -e arguments in parse.sh.
+CMT="${WORK}/comment.yml"
+# scalar_case <manifest line> <expected value>
+scalar_case() {
+    printf '%s\n' "$1" > "${CMT}"
+    local got
+    got="$(workbench_manifest_scalar k "${CMT}")"
+    if [[ "${got}" == "$2" ]]; then
+        ok "scalar: [$1] reads [$2]"
+    else
+        fail "scalar: [$1] read [${got}], expected [$2]"
+    fi
+}
+scalar_case 'k: ">=1.14 <2.0"  # c (D134); x' '>=1.14 <2.0'
+scalar_case 'k: ">=1.10 <2.0"' '>=1.10 <2.0'
+scalar_case "k: '>=1.0 <2.0' # c" '>=1.0 <2.0'
+scalar_case 'k: >=1.0 <2.0   # c' '>=1.0 <2.0'
+scalar_case 'k: 1' '1'
+scalar_case 'k: 2  # c' '2'
+scalar_case 'k: "a #b"' 'a #b'
+scalar_case 'k: "a #b" # real comment' 'a #b'
+scalar_case 'k: url#frag' 'url#frag'
+scalar_case 'k: main   ' 'main'
+scalar_case 'k: # only a comment' ''
+scalar_case "k: 'it''s'" "it''s"
+scalar_case 'k: "say \"hi\""  # c' 'say \"hi\"'
+
+# sync_enabled_case <enabled value as written> <expected>
+sync_enabled_case() {
+    printf 'sync:\n  enabled: %s\n' "$1" > "${CMT}"
+    local got
+    got="$(workbench_manifest_sync_enabled "${CMT}")"
+    if [[ "${got}" == "$2" ]]; then
+        ok "sync.enabled: [$1] reads [$2]"
+    else
+        fail "sync.enabled: [$1] read [${got}], expected [$2]"
+    fi
+}
+sync_enabled_case 'false  # c' false
+sync_enabled_case '"false" # c' false
+sync_enabled_case 'true  # c' true
+sync_enabled_case "'true'" true
+
+# The line that held distro: the range has to reach the version check clean.
+printf 'core_api: ">=1.14 <2.0"  # 1.14 puts Homebrew on PATH (D134); 1.11 added WORKBENCH_DISTRO_ID (D126)\n' > "${CMT}"
+range="$(workbench_manifest_scalar core_api "${CMT}")"
+# shellcheck source=lib/core/semver.sh
+source "${REPO_ROOT}/lib/core/semver.sh"
+if _wb_version_satisfies "1.14" "${range}" 2>/dev/null; then
+    ok "a commented core_api range is satisfied by 1.14 (the case that held distro)"
+else
+    fail "a commented core_api range was not satisfied by 1.14: [${range}]"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
