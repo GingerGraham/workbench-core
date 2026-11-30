@@ -7,7 +7,7 @@
 # (re-adding later, or hand-inspecting what was deployed, both still work).
 
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/remove.sh" "0.3.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/remove.sh" "0.4.0" || true
 
 # _wb_remove_services <name>
 # A removed module's snapshots stay on disk, so a unit left behind would keep

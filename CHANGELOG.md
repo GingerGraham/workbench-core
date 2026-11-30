@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-11-30
+
 ### Added
 
 - **Modules can run background services, Core API 1.15.** A module declares
