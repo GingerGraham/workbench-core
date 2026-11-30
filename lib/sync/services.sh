@@ -23,7 +23,7 @@
 # Best-effort: nothing here ever fails a module's sync.
 
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/sync/services.sh" "0.1.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/sync/services.sh" "0.2.0" || true
 
 # Loaded on first use (bin/wb's _wb_require, or _wb_engine_require_services in
 # lib/sync/engine.sh). _wb_sha256 is in core/installers-common.sh.
