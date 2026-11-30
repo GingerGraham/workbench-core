@@ -74,7 +74,7 @@ identically:
 | `workbench-shell` | Opinionated shell layer: prompt/starship, tmux, vim, core aliases, bash/zsh-specific tweaks. | Public | P1 |
 | `workbench-ssh` | Opinionated SSH layer: multi-forge known-hosts pre-trust beyond what's actively used, hardened client defaults, agent `IdentityAgent` routing (current `roles/ssh` + `core/ssh.sh`). Confirmed separate module (D1) — the bootstrap-critical subset stays in core, see §3. | Public | P1/P2 |
 | `workbench` | **TUI only.** Front-end for the `wb` CLI shipped by `workbench-core` — not an engine, not a separate command surface. | Public from the start | P3 — build after core + 2–3 real modules are stable (Wave D) |
-| `awsconfd` | Independent tracked tool — already exists, working. First real-world validation of the manifest contract (§5) and the tracking model (§9). | Public or private, author's choice — private path uses deploy keys (§9.1) | Migrate manifest in Wave C |
+| `awsconfd` | Independent tracked tool — already exists, working. First real-world validation of the manifest contract (§5) and the tracking model (§9). | Public or private, author's choice — private path uses deploy keys (§9.1) | Integrated: workbench.yml with register: (D136); watcher waits on module services (D137) |
 | `nvim-config`, `ai-config` | Independent tracked tools — opinionated configuration for existing third-party tools, usable standalone or hooked into sync. | Public or private, author's choice | Not required for MVP |
 | `workbench-devtools` (or per-tool: `workbench-terraform`, `workbench-golang`) | Terraform/OpenTofu aliases, AWS/Azure tooling, install-* functions for dev tools. | Public | P4 — not required for MVP |
 
@@ -216,6 +216,8 @@ register:                     # THE fix for the functions/aliases gap
 hooks:                        # unchanged
   post_deploy: {...}
 ```
+
+> The deploy entry above targets a denylisted path and fails validation; current examples are in contracts/manifest-spec.md (docs/decisions-log.md D136).
 
 `register.shell[].dest` is deliberately **absent** — the engine computes it
 (`${WORKBENCH_HOME}/modules.d/<module-name>/<basename>`), the same
@@ -688,7 +690,7 @@ interest when Wave D arrives.
 |---|---|
 | **A** | Execute the existing, already-agreed `dotfiles` freeze plan (Wave 1 T0–T5 additive, Wave 2 T6 conditional loader deprecation). Unchanged by this document — referenced for continuity only. |
 | **B — core bootstrap** | Stand up `workbench-core` in a public repo from the start (D5 removes the earlier private-intermediate complication). Port loader, distro/platform/arch detection, elevation helpers, `_read_prompt`, getter pattern out of `workbench-precursor`. Add the missing prereq checks (§7), the version-taxonomy file (§6), `register:` ingestion, the multi-root loader (§3, bash-3.2-safe), the distribution mechanism and four-state tracking model (§9), and ship the `wb` CLI — `install`/`apply`/`add`/`remove`/`track`/`dev`/`sync`/`update`/`status`/`functions` — plus the known-modules-catalog structure (empty of real entries until Wave C). Dogfood on your own workstation. |
-| **C — first modules** | Extract git/gpg/ssh/shell out of `workbench-precursor` into their own repos against the new contract. Populate the known-modules catalog with real URLs. Migrate `awsconfd`'s manifest to add `register:` — first real-world validation, including of the private-repo tracking path if `awsconfd` stays private. |
+| **C — first modules** | Extract git/gpg/ssh/shell out of `workbench-precursor` into their own repos against the new contract. Populate the known-modules catalog with real URLs. Migrate `awsconfd`'s manifest to add `register:` — first real-world validation, including of the private-repo tracking path if `awsconfd` stays private. — awsconfd done (D136) |
 | **D — TUI** | Build `workbench` (front-end for `wb`) once core + a handful of real modules are stable — not before. |
 | **E — go public** | N/A for `workbench-*` repos — public from the start as of D5. Independent tools that started private remain the author's choice to flip later. |
 
