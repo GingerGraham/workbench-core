@@ -144,6 +144,51 @@ else
     printf '%s\n' "${STATUS_OUT}"
 fi
 
+# ── D138: 'wb status' starts with the Core API level, and judges modules
+#    against the running value, not the version file. ───────────────────────
+RUNNING_API="${_WB_CORE_API_VERSION_CURRENT}"
+RELEASE_NOW="$(_workbench_release_version)"
+
+if [[ "$(printf '%s\n' "${STATUS_OUT}" | head -n1)" == "workbench-core ${RELEASE_NOW}, Core API ${RUNNING_API}" ]]; then
+    ok "'wb status' starts with 'workbench-core ${RELEASE_NOW}, Core API ${RUNNING_API}'"
+else
+    fail "'wb status' first line is '$(printf '%s\n' "${STATUS_OUT}" | head -n1)'"
+fi
+if printf '%s\n' "${STATUS_OUT}" | grep -q 'still records'; then
+    fail "'wb status' printed a drift line while the version file is current"
+else
+    ok "'wb status' prints no drift line when the version file matches the running level"
+fi
+
+# The version file lags the running code (what D135 fixed on the sync side).
+# gate-mod's current release declares ">=1.0 <2.0": the running level meets
+# it, the faked file value does not.
+fake_api 0.5
+STATUS_STALE="$(_wb_cmd_status 2>&1)"
+if printf '%s\n' "${STATUS_STALE}" | grep -qF "  the version file still records Core API 0.5; the next 'wb update' or 'wb apply' rewrites it"; then
+    ok "'wb status' reports a version file that lags the running level"
+else
+    fail "'wb status' did not report the lagging version file"
+    printf '%s\n' "${STATUS_STALE}"
+fi
+if [[ "$(printf '%s\n' "${STATUS_STALE}" | head -n1)" == "workbench-core ${RELEASE_NOW}, Core API ${RUNNING_API}" ]]; then
+    ok "'wb status' still shows the running level, not the file's, when they differ"
+else
+    fail "'wb status' header followed the version file: '$(printf '%s\n' "${STATUS_STALE}" | head -n1)'"
+fi
+if printf '%s\n' "${STATUS_STALE}" | grep -q 'gate-mod: this version needs Core API'; then
+    fail "'wb status' judged gate-mod against the stale file value (D108 must use the running level)"
+    printf '%s\n' "${STATUS_STALE}"
+else
+    ok "'wb status' D108 check uses the running level: no 'may not work' line for gate-mod"
+fi
+if [[ "$(_workbench_core_api_version)" == "0.5" ]]; then
+    ok "'wb status' left the version file as it was (read-only)"
+else
+    fail "'wb status' rewrote the version file to $(_workbench_core_api_version)"
+fi
+fake_api "${REAL_API}"
+
 # ── Host core now supports it: the next sync adopts and clears the hold. ────
 fake_api 9.0
 workbench_sync_module gate-mod manual >"${WORK}/sync3.log" 2>&1

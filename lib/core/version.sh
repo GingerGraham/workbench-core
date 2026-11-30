@@ -148,6 +148,22 @@ _workbench_sync_version_facts() {
     _workbench_version_remove_var MANIFEST_SCHEMA_VERSION
 }
 
+# _workbench_core_api_recorded_drift
+# Prints the CORE_API_VERSION the version file records, and returns 0, when
+# it differs from what the running code provides
+# (_WB_CORE_API_VERSION_CURRENT). Returns 1 and prints nothing when they
+# agree or there is no version file yet. Read-only: 'wb version' and
+# 'wb status' report the drift, and every sync entry point already restates
+# the file before it gates (D36, D135), so a reader never rewrites it (D138).
+_workbench_core_api_recorded_drift() {
+    local file recorded
+    file="$(_workbench_version_file_path)"
+    [[ -f "${file}" ]] || return 1
+    recorded="$(_workbench_core_api_version)"
+    [[ "${recorded}" == "${_WB_CORE_API_VERSION_CURRENT}" ]] && return 1
+    printf '%s\n' "${recorded:-<unset>}"
+}
+
 # ── STATE_SCHEMA_VERSION migration ───────────────────────────────────────────
 # The current on-disk state shape's version — bump this alongside a new
 # migration step below whenever contracts/state-schema.md's shape changes,

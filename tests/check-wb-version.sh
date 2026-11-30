@@ -141,6 +141,56 @@ else
     fail "_workbench_release_version did not read the snapshot tree's VERSION correctly"
 fi
 
+# ── 6. D138: `wb version` shows the Core API level, and reports (never
+#    fixes) a version file that records a different one. ───────────────────
+EXPECTED_API="$(
+    source "${REPO_ROOT}/lib/core/log.sh"
+    source "${REPO_ROOT}/lib/core/version.sh"
+    printf '%s' "${_WB_CORE_API_VERSION_CURRENT}"
+)"
+VERSION_FILE="${XDG_CONFIG_HOME}/workbench/core/version"
+
+# 6a. No version file (nothing installed yet): level shown, no drift line.
+rm -f "${VERSION_FILE}"
+OUT_NOFILE="$(bash "${WB}" version 2>&1)"
+rc=$?
+if [[ "${rc}" -eq 0 ]] \
+    && printf '%s\n' "${OUT_NOFILE}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
+    && ! printf '%s\n' "${OUT_NOFILE}" | grep -q "still records"; then
+    ok "wb version with no version file: prints 'Core API: ${EXPECTED_API}', no drift line, exit 0"
+else
+    fail "wb version with no version file (rc=${rc})"
+    printf '%s\n' "${OUT_NOFILE}" | head -5
+fi
+
+# 6b. Version file behind the running code: drift line, file left alone.
+mkdir -p "$(dirname "${VERSION_FILE}")"
+printf 'CORE_API_VERSION=1.0\n' > "${VERSION_FILE}"
+OUT_DRIFT="$(bash "${WB}" version 2>&1)"
+if printf '%s\n' "${OUT_DRIFT}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
+    && printf '%s\n' "${OUT_DRIFT}" | grep -q "still records 1.0"; then
+    ok "wb version with a stale version file: shows the running level and a 'still records 1.0' line"
+else
+    fail "wb version with a stale version file did not show the drift line"
+    printf '%s\n' "${OUT_DRIFT}" | head -5
+fi
+if [[ "$(cat "${VERSION_FILE}")" == "CORE_API_VERSION=1.0" ]]; then
+    ok "wb version left the stale version file as it was (read-only)"
+else
+    fail "wb version rewrote the version file: $(cat "${VERSION_FILE}")"
+fi
+
+# 6c. Version file at the running level: no drift line.
+printf 'CORE_API_VERSION=%s\n' "${EXPECTED_API}" > "${VERSION_FILE}"
+OUT_SAME="$(bash "${WB}" version 2>&1)"
+if printf '%s\n' "${OUT_SAME}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
+    && ! printf '%s\n' "${OUT_SAME}" | grep -q "still records"; then
+    ok "wb version with a current version file: no drift line"
+else
+    fail "wb version with a current version file printed a drift line"
+    printf '%s\n' "${OUT_SAME}" | head -5
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
