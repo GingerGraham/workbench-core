@@ -4,6 +4,20 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The manifest examples in the manifest spec now pass the validator.** The
+  two quick-start examples that registered shell functions deployed to a path
+  workbench refuses, so anyone who copied one got a manifest that failed
+  validation and was refused at sync. They now use `register:` alone, and a
+  new check validates every manifest example in the spec.
+- **Core's own CI now runs the manifest validator tests.** They were skipped
+  there because the test job had no `yq`.
+- **The module authoring guide has a new section, "Integrating a standalone
+  tool".** It covers putting a command on `PATH` with a shell function and an
+  installer, recording paths that outlive a shell, and shell-start
+  integration.
+
 ## [2.34.1] - 2026-11-29
 
 ### Fixed

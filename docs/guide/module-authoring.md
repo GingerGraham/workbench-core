@@ -25,6 +25,7 @@ The full field reference is the [manifest specification](https://github.com/Ging
 - [Publishing module info and docs](#publishing-module-info-and-docs)
 - [Normalising the CPU architecture name](#normalising-the-cpu-architecture-name)
 - [Hooks](#hooks)
+- [Integrating a standalone tool](#integrating-a-standalone-tool)
 - [Dev-mode disk duplication](#dev-mode-disk-duplication)
 - [Testing your manifest](#testing-your-manifest)
 
@@ -197,6 +198,8 @@ For each `deploy[]` entry:
 - **Linked files** (`link`, `link_tree`) follow every release. If the tool writes into what you link, such as a lock file or a cache, each write holds that file at its current version until the user decides. Prefer copied files for a config directory the tool writes into.
 
 Never write outside your own directory from a hook. If a hook would need to, for example to add an `Include` line or set a global git value, declare a layer instead (next section). If neither a layer nor a `deploy` entry fits, that's a gap in workbench: [raise it](https://github.com/GingerGraham/workbench-core/issues) rather than working around it.
+
+Executables don't go through `deploy`: `~/.local/bin/` is off limits to it. See [Integrating a standalone tool](#integrating-a-standalone-tool) for how to put a command on `PATH`.
 
 ## Layering config into a tool the user already uses
 
@@ -544,6 +547,56 @@ Exit non-zero on failure. The failure is logged, but never fails the update of y
 A hook must not write the user's files. See [Deploying files](#deploying-files).
 
 **A new or changed hook waits for the user's approval.** Background updates only run a hook at a version the user has already approved on that machine. A hook that's new or has changed is left waiting until the user next runs `wb update`, `wb add` or `wb track` in a terminal, which asks. So if you change a `run_on: changed` hook in a release, don't expect it to run everywhere straight away.
+
+## Integrating a standalone tool
+
+Some tools exist before their workbench module does: a command-line program with its own installer and its own repository. Integrating one means adding a manifest and a `shell/` directory. It doesn't mean changing the tool.
+
+**1. Your tool must work without workbench.** The manifest and `shell/` add integration. Nothing in the tool itself should need workbench, and someone who installs it with its own installer should get the same tool.
+
+**2. Putting the command on `PATH`.** Don't `deploy:` the executable to `~/.local/bin/`. That directory is off limits to `deploy`. Use two pieces instead:
+
+- A shell function with the command's name, in a `register.shell` file. It calls the copy in your module's directory. It covers interactive shells, and the generated getter lists it.
+- An `install-<name>` function in a `register.installers` file. It links `~/.local/bin/<name>` to the same copy, for scripts and cron. It never replaces a file that isn't its own link. Pair it with an `installed-<name>` that returns 0 only for that link.
+
+Work out the path at the top level of the file, with parameter expansion only. Don't `cd`: that fires the user's `cd` hooks in every new shell.
+
+```bash
+# shell/mytool.sh  (register.shell, tier: tools)
+_mytool_file="${BASH_SOURCE[0]:-$0}"
+_mytool_bin="${_mytool_file%/shell/*}/mytool"
+
+mytool() { "${_mytool_bin}" "$@"; }
+```
+
+```bash
+# shell/installers.sh  (register.installers)
+_mytool_file="${BASH_SOURCE[0]:-$0}"
+_mytool_bin="${_mytool_file%/shell/*}/mytool"
+_mytool_link="${HOME}/.local/bin/mytool"
+
+install-mytool() {
+    if [[ -e "${_mytool_link}" || -L "${_mytool_link}" ]] \
+        && [[ "$(readlink "${_mytool_link}")" != "${_mytool_bin}" ]]; then
+        log_warn "${_mytool_link} exists and isn't workbench's link. Remove it, or keep using it."
+        return 1
+    fi
+    mkdir -p "${HOME}/.local/bin"
+    ln -sfn "${_mytool_bin}" "${_mytool_link}"
+}
+
+installed-mytool() {
+    [[ -L "${_mytool_link}" && "$(readlink "${_mytool_link}")" == "${_mytool_bin}" ]]
+}
+```
+
+**3. Paths that outlive a shell go through `current`.** Workbench reads your files from `~/.local/share/workbench/modules/<name>/current/…`. If your tool records its own location anywhere, such as a service unit, a symlink or a config file, record that path. Don't use `pwd -P`, `realpath` or `readlink -f`. They resolve to a snapshot directory, and workbench deletes old snapshots after a few updates. The path then points at nothing.
+
+**4. Prompt or shell-start integration.** If standalone users get it from a line such as `eval "$(mytool init bash)"` in their rc file, put the same call in a `register.shell` file. Make sure running it twice is harmless. People moving from a standalone install may keep their old line.
+
+**5. Defaults users may change** go in `overrides_src`. See [Shipping overridable defaults](#shipping-overridable-defaults-overrides_src).
+
+**6. Background services**, such as a watcher that runs when a file changes, aren't supported yet. Don't write one from a hook or a `deploy` entry.
 
 ## Dev-mode disk duplication
 

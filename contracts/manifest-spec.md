@@ -92,11 +92,6 @@ A module that also registers shell functions and a getter:
 version: 2
 branch: main
 
-deploy:
-  - src: shell/
-    dest: ~/.local/share/workbench/modules/awsconfd/src/
-    mode: copy
-
 core_api: ">=1.0 <2.0"
 sync:
   enabled: true
@@ -123,11 +118,6 @@ The legacy/reference form — identical fields, `.dotfiles-sync.yml`,
 # .dotfiles-sync.yml — schema version 1
 version: 1
 branch: main
-
-deploy:
-  - src: shell/
-    dest: ~/.local/share/workbench/modules/awsconfd/src/
-    mode: copy
 
 core_api: ">=1.0 <2.0"
 register:
