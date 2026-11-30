@@ -347,6 +347,17 @@ A module may rely on `command -v brew` and `HOMEBREW_PREFIX` from the `env`
 tier on. `detect-package-manager` is unchanged: on Linux a native package
 manager is reported even when brew is on `PATH`.
 
+## Module services
+
+**New in `CORE_API_VERSION` 1.15** (docs/decisions-log.md D137).
+
+A module's manifest may declare `services:`: commands core installs as per-user systemd units (Linux) or launchd agents (macOS), run at login or when a path changes. The key, its field rules, the unit and label names, the ownership marker and the consent model are in [manifest-spec.md](manifest-spec.md#services). What a module can rely on:
+
+- The command runs with `WORKBENCH_MODULE_NAME` (the name the user added the module under) and `WORKBENCH_MODULE_DIR` (its `current` directory, the logical path) in its environment. It runs from the user's login environment, not an interactive shell: no `register.shell` function is defined there.
+- `WORKBENCH_MODULE_DIR` is a path that survives updates. A snapshot path doesn't: record the `current` one.
+- Nothing is installed until the user allows it (`wb add --allow-services`, `wb services enable`). A module can't tell whether they have.
+- Declare `core_api: ">=1.15 <2.0"`. An older core ignores the key.
+
 ## The prompt-ownership convention
 
 Core sets only a bare, functional fallback `PS1`/`PROMPT` — no opinionated

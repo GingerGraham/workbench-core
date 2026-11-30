@@ -140,6 +140,19 @@ New checks (register:, additive per docs/architecture.md §5):
   - unknown keys under register: (and its sub-blocks) are ignored, not
     fatal — same forward-compatibility posture as the rest of the spec
 
+services[] (docs/decisions-log.md D137, Core API 1.15):
+  - name is required, lowercase words joined by single '-', unique
+  - command is required: a non-empty flow-form list of strings, each using
+    only A-Z a-z 0-9 . _ / : = @ + -; command[0] is a safe relative path to
+    an executable regular file in the repo (not a symlink)
+  - watch, when given, is a flow-form list of ~/ paths in that character set
+    with no '.', '..' or empty segment; at_login is true or false
+  - platforms, when given, is a flow-form list of linux/macos
+  - at least one of watch / at_login: true (a service needs a trigger)
+  - unknown keys in an entry are errors here (workbench-core only warns)
+  - what workbench-core's own reader makes of the block must equal what this
+    parser makes of it
+
 Requires mikefarah/yq v4: https://github.com/mikefarah/yq#install
 EOF
 }
@@ -630,7 +643,219 @@ if [[ "${_hook_declared}" == "true" ]]; then
     fi
 fi
 
-if [[ "${_deploy_count}" -eq 0 && "${_layers_count}" -eq 0 && "${_hook_declared}" != "true" && "${_shell_count}" -eq 0 && ( -z "${_overrides_src}" || "${_overrides_src}" == "null" ) ]]; then
+# ── services[] (docs/decisions-log.md D137, Core API 1.15) ──────────────────
+
+# Byte-for-byte the same rules as lib/manifest/parse.sh's _wb_service_*
+# helpers (this file runs standalone, like the dest denylist above).
+_svc_token_ok() {
+    local LC_ALL=C
+    [[ -n "$1" ]] || return 1
+    case "$1" in
+        *[!A-Za-z0-9._/:=@+-]*) return 1 ;;
+    esac
+    return 0
+}
+
+_svc_name_ok() {
+    local LC_ALL=C
+    [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]
+}
+
+_svc_watch_ok() {
+    local p="$1" rest seg
+    # shellcheck disable=SC2088
+    [[ "${p}" == "~/"* ]] || return 1
+    rest="${p#\~/}"
+    [[ -n "${rest}" ]] || return 1
+    _svc_token_ok "${rest}" || return 1
+    while :; do
+        seg="${rest%%/*}"
+        case "${seg}" in
+            ''|.|..) return 1 ;;
+        esac
+        [[ "${rest}" == */* ]] || break
+        rest="${rest#*/}"
+    done
+    return 0
+}
+
+# _svc_flow_list <label> <yq-path> <expected-item-type-message>
+# Checks that a field, when present, is a flow-form list of strings. Prints
+# nothing; returns 0 when absent or fine, 1 after reporting an error.
+_svc_flow_list() {
+    local label="$1" path="$2" type n i item_type
+    type="$(yq eval "${path} | type" "${MANIFEST}")"
+    [[ "${type}" == "!!null" ]] && return 0
+    if [[ "${type}" != "!!seq" ]]; then
+        err "${label}: ${path##*.} must be a list — found ${type}."
+        return 1
+    fi
+    if [[ "$(yq eval "${path} | style" "${MANIFEST}")" != "flow" ]]; then
+        err "${label}: ${path##*.} must use flow form, e.g. ${path##*.}: [a, b] — core's parser reads only that form."
+        return 1
+    fi
+    n="$(yq eval "${path} | length" "${MANIFEST}")"
+    i=0
+    while [[ "${i}" -lt "${n}" ]]; do
+        item_type="$(yq eval "${path}[${i}] | type" "${MANIFEST}")"
+        if [[ "${item_type}" != "!!str" ]]; then
+            err "${label}: ${path##*.}[${i}] must be a string — found ${item_type}."
+            return 1
+        fi
+        i=$((i + 1))
+    done
+    return 0
+}
+
+_services_type=$(yq eval '.services | type' "${MANIFEST}")
+_services_count=0
+_services_errors_before="${ERRORS}"
+if [[ "${_services_type}" != "!!null" ]]; then
+    if [[ "${_services_type}" != "!!seq" ]]; then
+        err "services must be a list of entries — found ${_services_type} (contracts/manifest-spec.md §services)."
+    else
+        _services_count=$(yq eval '.services | length' "${MANIFEST}")
+    fi
+fi
+
+_services_seen=" "
+_vi=0
+while [[ "${_vi}" -lt "${_services_count}" ]]; do
+    _v_entry_type=$(yq eval ".services[${_vi}] | type" "${MANIFEST}")
+    _vname=$(yq eval ".services[${_vi}].name" "${MANIFEST}")
+    _vlabel="services[${_vi}] (name: ${_vname})"
+    if [[ "${_v_entry_type}" != "!!map" ]]; then
+        err "${_vlabel}: each entry must be a map with name and command — found ${_v_entry_type}."
+        _vi=$((_vi + 1))
+        continue
+    fi
+
+    # name
+    if [[ -z "${_vname}" || "${_vname}" == "null" ]]; then
+        err "${_vlabel}: name is required (contracts/manifest-spec.md §services)."
+    elif [[ "${_vname}" == *--* ]]; then
+        err "${_vlabel}: name must not contain '--' — workbench uses it to separate the parts of a unit name."
+    elif ! _svc_name_ok "${_vname}"; then
+        err "${_vlabel}: name must be lowercase letters and digits in words joined by single '-' (e.g. build, sync-now)."
+    elif [[ "${_services_seen}" == *" ${_vname} "* ]]; then
+        err "${_vlabel}: name '${_vname}' is used twice — names are unique within a manifest."
+    fi
+    _services_seen="${_services_seen}${_vname} "
+
+    # unknown keys
+    while IFS= read -r _vkey; do
+        [[ -z "${_vkey}" ]] && continue
+        case "${_vkey}" in
+            name|command|watch|at_login|platforms) ;;
+            *) err "${_vlabel}: unknown key '${_vkey}' — one of name, command, watch, at_login, platforms. (workbench-core ignores it with a warning, but a typo here would silently drop a setting.)" ;;
+        esac
+    done < <(yq eval ".services[${_vi}] | keys | .[]" "${MANIFEST}")
+
+    # command
+    _vcmd_type=$(yq eval ".services[${_vi}].command | type" "${MANIFEST}")
+    if [[ "${_vcmd_type}" == "!!str" ]]; then
+        err "${_vlabel}: command must be a list (argv form), not a string — found a string. A string would be silently word-split."
+    elif [[ "${_vcmd_type}" != "!!seq" ]]; then
+        err "${_vlabel}: command is required and must be a non-empty list."
+    elif [[ "$(yq eval ".services[${_vi}].command | length" "${MANIFEST}")" -eq 0 ]]; then
+        err "${_vlabel}: command must be a non-empty list."
+    elif _svc_flow_list "${_vlabel}" ".services[${_vi}].command"; then
+        _vn=$(yq eval ".services[${_vi}].command | length" "${MANIFEST}")
+        _vc=0
+        while [[ "${_vc}" -lt "${_vn}" ]]; do
+            _varg=$(yq eval ".services[${_vi}].command[${_vc}]" "${MANIFEST}")
+            if ! _svc_token_ok "${_varg}"; then
+                err "${_vlabel}: command[${_vc}] '${_varg}' may only use A-Z a-z 0-9 . _ / : = @ + - (no spaces, quotes, '%', '\$' or ',': a unit file and a plist carry it unquoted)."
+            fi
+            _vc=$((_vc + 1))
+        done
+        _vcmd0=$(yq eval ".services[${_vi}].command[0]" "${MANIFEST}")
+        if ! _is_safe_relative_path "${_vcmd0}"; then
+            err "${_vlabel}: command[0] '${_vcmd0}' must be a path relative to the repo root, without '..' segments or a leading '/'."
+        elif [[ -L "${REPO_ROOT}/${_vcmd0}" ]]; then
+            err "${_vlabel}: command[0] '${_vcmd0}' is a symlink — it must be a regular file (docs/decisions-log.md D75)."
+        elif [[ ! -f "${REPO_ROOT}/${_vcmd0}" ]]; then
+            err "${_vlabel}: command[0] '${_vcmd0}' does not exist in the repo as a regular file (checked ${REPO_ROOT}/${_vcmd0})."
+        elif [[ ! -x "${REPO_ROOT}/${_vcmd0}" ]]; then
+            err "${_vlabel}: command[0] '${_vcmd0}' is not executable — run 'chmod +x ${_vcmd0}' and commit it."
+        fi
+    fi
+
+    # watch
+    _vwatch_n=0
+    if _svc_flow_list "${_vlabel}" ".services[${_vi}].watch"; then
+        _vwatch_n=$(yq eval ".services[${_vi}].watch // [] | length" "${MANIFEST}")
+        _vw=0
+        while [[ "${_vw}" -lt "${_vwatch_n}" ]]; do
+            _vwp=$(yq eval ".services[${_vi}].watch[${_vw}]" "${MANIFEST}")
+            if ! _svc_watch_ok "${_vwp}"; then
+                err "${_vlabel}: watch[${_vw}] '${_vwp}' must be ~/ followed by a path of A-Z a-z 0-9 . _ / : = @ + - with no '.', '..' or empty segment."
+            fi
+            _vw=$((_vw + 1))
+        done
+    fi
+
+    # at_login
+    _vlogin_type=$(yq eval ".services[${_vi}].at_login | type" "${MANIFEST}")
+    _vlogin=false
+    if [[ "${_vlogin_type}" == "!!bool" ]]; then
+        _vlogin=$(yq eval ".services[${_vi}].at_login" "${MANIFEST}")
+    elif [[ "${_vlogin_type}" != "!!null" ]]; then
+        err "${_vlabel}: at_login must be true or false — found ${_vlogin_type}."
+    fi
+
+    # platforms
+    if _svc_flow_list "${_vlabel}" ".services[${_vi}].platforms"; then
+        _vpn=$(yq eval ".services[${_vi}].platforms // [] | length" "${MANIFEST}")
+        _vp=0
+        while [[ "${_vp}" -lt "${_vpn}" ]]; do
+            _vplat=$(yq eval ".services[${_vi}].platforms[${_vp}]" "${MANIFEST}")
+            if [[ "${_vplat}" != "linux" && "${_vplat}" != "macos" ]]; then
+                err "${_vlabel}: platforms[${_vp}] must be 'linux' or 'macos' — found '${_vplat}'."
+            fi
+            _vp=$((_vp + 1))
+        done
+    fi
+
+    # a service with no trigger never runs
+    if [[ "${_vwatch_n}" -eq 0 && "${_vlogin}" != "true" ]]; then
+        err "${_vlabel}: needs a trigger — give it a watch list, or at_login: true."
+    fi
+
+    _vi=$((_vi + 1))
+done
+
+if [[ "${_services_count}" -gt 0 ]]; then
+    info "services: ${_services_count} entr$([[ "${_services_count}" -eq 1 ]] && echo y || echo ies) — needs workbench-core with Core API 1.15 or later; declare core_api: \">=1.15 <2.0\". Users allow them per machine (wb services enable)."
+    if [[ -z "${_core_api}" || "${_core_api}" == "null" ]]; then
+        warn "manifest declares services: but no core_api — services: is ignored without core_api (contracts/manifest-spec.md §services)."
+    fi
+    # Same discipline as version and core_api above: the engine reads this
+    # block with its own awk reader, so what it reads has to be what yq reads.
+    _parse_sh="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)/parse.sh"
+    _svc_reader_ok="false"
+    # shellcheck disable=SC1090  # path computed from this script's own location
+    if [[ -f "${_parse_sh}" ]] && ( source "${_parse_sh}" >/dev/null 2>&1 && declare -F workbench_manifest_service_entries >/dev/null 2>&1 ); then
+        _svc_reader_ok="true"
+    fi
+    if [[ "${ERRORS}" -ne "${_services_errors_before}" ]]; then
+        :   # already failing; a comparison on top would only repeat it
+    elif [[ "${_svc_reader_ok}" == "true" ]]; then
+        _svc_yq_view="$(yq eval '.services[] | .name + "|" + ((.at_login // false) | tostring) + "|" + ((.platforms // []) | join(",")) + "|" + ((.watch // []) | join(",")) + "|" + (.command | join("|"))' "${MANIFEST}")"
+        # shellcheck disable=SC1090  # same computed path
+        _svc_rt_view="$( source "${_parse_sh}" >/dev/null 2>&1; workbench_manifest_service_entries "${MANIFEST}" )"
+        if [[ "${_svc_yq_view}" != "${_svc_rt_view}" ]]; then
+            err "services: workbench reads a different block than the YAML says. YAML:"$'\n'"${_svc_yq_view}"$'\n'"workbench:"$'\n'"${_svc_rt_view}"$'\n'"(Put comments on their own line, and keep each service's keys at one indent under its '- '.)"
+        fi
+        unset _svc_yq_view _svc_rt_view
+    else
+        warn "lib/manifest/parse.sh isn't beside this script, so the services block wasn't compared with the reader the engine uses."
+    fi
+    unset _svc_reader_ok
+    unset _parse_sh
+fi
+
+if [[ "${_deploy_count}" -eq 0 && "${_layers_count}" -eq 0 && "${_hook_declared}" != "true" && "${_shell_count}" -eq 0 && "${_services_count}" -eq 0 && ( -z "${_overrides_src}" || "${_overrides_src}" == "null" ) ]]; then
     warn "manifest has no deploy entries, no register.shell entries, no hooks, and no overrides_src — this is a valid clone-only manifest, but confirm that was deliberate."
 fi
 

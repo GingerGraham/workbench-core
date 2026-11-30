@@ -429,6 +429,216 @@ workbench_manifest_hook_post_deploy() {
     ' "${file}"
 }
 
+# workbench_manifest_service_entries <file>
+# Emits one line per services[] entry (docs/decisions-log.md D137):
+#   name|at_login|platforms|watch|argv0|argv1|...
+# at_login is true or false (default false). platforms and watch are
+# comma-joined, empty when unset. command: and watch: and platforms: are
+# read in flow form only (["a", "b"]), as hooks.post_deploy.command is. The
+# character-set rule in workbench_manifest_services_safe keeps '|' and ','
+# out of every field, so the line splits unambiguously. An entry may start
+# with any of its keys, and its keys may come in any order.
+workbench_manifest_service_entries() {
+    local file="$1"
+    [[ -f "${file}" ]] || return 0
+    awk '
+        function clean(s) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            gsub(/^"|"$/, "", s)
+            gsub(/^'"'"'|'"'"'$/, "", s)
+            return s
+        }
+        function flow(line, sep,    n, parts, i, v, out) {
+            sub(/^[[:space:]]*\[/, "", line)
+            sub(/\][[:space:]]*$/, "", line)
+            n = split(line, parts, ",")
+            out = ""
+            for (i = 1; i <= n; i++) {
+                v = clean(parts[i])
+                if (v == "") continue
+                out = (out == "" ? v : out sep v)
+            }
+            return out
+        }
+        function flush() {
+            if (have_item) print name "|" at_login "|" platforms "|" watch "|" argv
+            have_item = 0; name = ""; at_login = "false"; platforms = ""; watch = ""; argv = ""
+        }
+        function key_line(line,    key, val) {
+            if (line !~ /^[A-Za-z_]+:/) return
+            key = line; sub(/:.*$/, "", key)
+            val = line; sub(/^[A-Za-z_]+:[[:space:]]*/, "", val)
+            sub(/[[:space:]]+#.*$/, "", val)
+            if (key == "name")          name = clean(val)
+            else if (key == "at_login") at_login = clean(val)
+            else if (key == "platforms") platforms = flow(val, ",")
+            else if (key == "watch")    watch = flow(val, ",")
+            else if (key == "command")  argv = flow(val, "|")
+        }
+        BEGIN { at_login = "false" }
+        /^[[:space:]]*#/ { next }
+        /^services:[[:space:]]*$/ { in_block = 1; next }
+        in_block && /^[A-Za-z]/ { flush(); in_block = 0 }
+        in_block && /^[[:space:]]+-[[:space:]]+/ {
+            flush()
+            have_item = 1
+            line = $0
+            sub(/^[[:space:]]+-[[:space:]]+/, "", line)
+            key_line(line)
+            next
+        }
+        in_block && have_item && /^[[:space:]]+[A-Za-z_]+:/ {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            key_line(line)
+            next
+        }
+        END { flush() }
+    ' "${file}"
+}
+
+# workbench_manifest_service_unknown_keys <file>
+# One "name|key" line per key in a services[] entry that core doesn't know.
+# The validator rejects them; at sync time they are ignored with a warning,
+# so a module written for a later core still syncs here (D137).
+workbench_manifest_service_unknown_keys() {
+    local file="$1"
+    [[ -f "${file}" ]] || return 0
+    awk '
+        function check(line,    key) {
+            if (line !~ /^[A-Za-z_]+:/) return
+            key = line; sub(/:.*$/, "", key)
+            if (key == "name") { name = line; sub(/^name:[[:space:]]*/, "", name); sub(/[[:space:]]+#.*$/, "", name); gsub(/"/, "", name); return }
+            if (key == "command" || key == "watch" || key == "at_login" || key == "platforms") return
+            n_unknown++
+            unknown[n_unknown] = key
+        }
+        function flush(    i) {
+            for (i = 1; i <= n_unknown; i++) print (name == "" ? "?" : name) "|" unknown[i]
+            n_unknown = 0; name = ""
+        }
+        /^[[:space:]]*#/ { next }
+        /^services:[[:space:]]*$/ { in_block = 1; next }
+        in_block && /^[A-Za-z]/ { flush(); in_block = 0 }
+        in_block && /^[[:space:]]+-[[:space:]]+/ {
+            flush()
+            line = $0
+            sub(/^[[:space:]]+-[[:space:]]+/, "", line)
+            check(line)
+            next
+        }
+        in_block && /^[[:space:]]+[A-Za-z_]+:/ {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            check(line)
+            next
+        }
+        END { flush() }
+    ' "${file}"
+}
+
+# _wb_service_token_ok <string>
+# True for a non-empty string of only A-Z a-z 0-9 . _ / : = @ + -
+# Such a string needs no quoting in a systemd unit or a plist, and holds
+# nothing systemd expands (%, $) and no XML metacharacter. ',' and '|' are
+# left out as well: the entry line above is split on them (D137).
+_wb_service_token_ok() {
+    local LC_ALL=C
+    [[ -n "$1" ]] || return 1
+    case "$1" in
+        *[!A-Za-z0-9._/:=@+-]*) return 1 ;;
+    esac
+    return 0
+}
+
+# _wb_service_name_ok <name>
+# Lowercase words joined by single hyphens, so a '--' in a unit name always
+# separates the parts (D137).
+_wb_service_name_ok() {
+    local LC_ALL=C
+    [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]
+}
+
+# _wb_service_watch_ok <path>
+# ~/ then segments, none empty, '.' or '..', in the token character set.
+# Not checked against the deploy denylist: watching writes nothing.
+_wb_service_watch_ok() {
+    local p="$1" rest seg
+    # shellcheck disable=SC2088
+    [[ "${p}" == "~/"* ]] || return 1
+    rest="${p#\~/}"
+    [[ -n "${rest}" ]] || return 1
+    _wb_service_token_ok "${rest}" || return 1
+    while :; do
+        seg="${rest%%/*}"
+        case "${seg}" in
+            ''|.|..) return 1 ;;
+        esac
+        [[ "${rest}" == */* ]] || break
+        rest="${rest#*/}"
+    done
+    return 0
+}
+
+# workbench_manifest_services_safe <manifest> <module-name>
+# The rules a services[] entry must meet at sync time (D137). Logs one error
+# per violation and returns 1 if there were any; the sync engine runs it
+# before the snapshot swap, with the other path checks. command[0] is looked
+# for beside the manifest, which is the snapshot being checked.
+workbench_manifest_services_safe() {
+    local file="$1" bad=0
+    local name at_login platforms watch argv0 arg seen=" " manifest_dir w
+    local -a fields
+    [[ -f "${file}" ]] || return 0
+    manifest_dir="$(dirname "${file}")"
+
+    # shellcheck disable=SC2034 # at_login/platforms need no check here
+    while IFS='|' read -r name at_login platforms watch argv0 _rest; do
+        [[ -z "${name}${argv0}${watch}" ]] && continue
+        if ! _wb_service_name_ok "${name}"; then
+            log_error "manifest: services name '${name}' must be lowercase letters and digits in words joined by single '-'"
+            bad=1
+        elif [[ "${seen}" == *" ${name} "* ]]; then
+            log_error "manifest: services name '${name}' is used twice"
+            bad=1
+        fi
+        seen="${seen}${name} "
+        if [[ -z "${argv0}" ]]; then
+            log_error "manifest: services '${name}' has no command"
+            bad=1
+            continue
+        fi
+        if ! _wb_path_is_safe_relative "${argv0}"; then
+            log_error "manifest: services '${name}' command[0] '${argv0}' is absolute or contains '..'"
+            bad=1
+        elif [[ -L "${manifest_dir}/${argv0}" || ! -f "${manifest_dir}/${argv0}" || ! -x "${manifest_dir}/${argv0}" ]]; then
+            log_error "manifest: services '${name}' command[0] '${argv0}' must be an executable regular file in the repo, not a symlink"
+            bad=1
+        fi
+        # The whole line after the fixed fields is the command: re-read it so
+        # every element is checked, command[0] included.
+        IFS='|' read -r -a fields <<< "${name}|${at_login}|${platforms}|${watch}|${argv0}|${_rest}"
+        for arg in "${fields[@]:4}"; do
+            [[ -z "${arg}" ]] && continue
+            if ! _wb_service_token_ok "${arg}"; then
+                log_error "manifest: services '${name}' command element '${arg}' may only use A-Z a-z 0-9 . _ / : = @ + -"
+                bad=1
+            fi
+        done
+        if [[ -n "${watch}" ]]; then
+            while IFS= read -r w; do
+                [[ -z "${w}" ]] && continue
+                if ! _wb_service_watch_ok "${w}"; then
+                    log_error "manifest: services '${name}' watch '${w}' must be ~/ then a path of A-Z a-z 0-9 . _ / : = @ + - with no '.', '..' or empty segment"
+                    bad=1
+                fi
+            done < <(printf '%s\n' "${watch}" | tr ',' '\n')
+        fi
+    done < <(workbench_manifest_service_entries "${file}")
+
+    return "${bad}"
+}
+
 # ── Path safety — runtime enforcement (security review H1; D75) ──────────────
 # contracts/manifest-spec.md §dest validation, enforced on the hot path. Until
 # D75 these rules lived only in lib/manifest/validate.sh (developer/CI time),
@@ -620,6 +830,8 @@ workbench_manifest_paths_safe() {
             bad=1
         fi
     fi
+
+    workbench_manifest_services_safe "${file}" "${module}" || bad=1
 
     return "${bad}"
 }

@@ -41,13 +41,21 @@ export XDG_DATA_HOME="${WORK}/data"
 export XDG_CONFIG_HOME="${WORK}/config"
 mkdir -p "${HOME}"
 
+# A module that declares services: is added with --allow-services too, and
+# checked further down (D137). A module without them runs exactly the
+# commands it always did.
+services_count="$(yq '.services // [] | length' "${MANIFEST}")"
+add_flags="--allow-hooks"
+[[ "${services_count}" -gt 0 ]] && add_flags="--allow-hooks --allow-services"
+
 # 1. wb add, pointed at the RESOLVED remote -- not the catalog default --
 #    so a fork PR is tested against the fork. --allow-hooks: exercise the
 #    full path, hooks included, same as a real first-time user.
-if "${WB}" add "${MODULE_NAME}" "${MODULE_URL}" --allow-hooks >"${WORK}/add.log" 2>&1; then
-    ok "wb add ${MODULE_NAME} ${MODULE_URL} --allow-hooks"
+# shellcheck disable=SC2086  # add_flags is a fixed, space-separated flag list
+if "${WB}" add "${MODULE_NAME}" "${MODULE_URL}" ${add_flags} >"${WORK}/add.log" 2>&1; then
+    ok "wb add ${MODULE_NAME} ${MODULE_URL} ${add_flags}"
 else
-    fail "wb add ${MODULE_NAME} ${MODULE_URL} --allow-hooks"; cat "${WORK}/add.log"
+    fail "wb add ${MODULE_NAME} ${MODULE_URL} ${add_flags}"; cat "${WORK}/add.log"
 fi
 
 # 2. Switch to branch-tracking the actual branch under test. wb add above
@@ -75,6 +83,25 @@ if [[ -n "${status_row}" ]] && echo "${status_row}" | grep -q "branch:${MODULE_B
     ok "wb status shows '${MODULE_NAME}' tracking branch:${MODULE_BRANCH}"
 else
     fail "wb status does not show '${MODULE_NAME}' tracking branch:${MODULE_BRANCH}: ${status_row}"
+fi
+
+# 3b. Every services[] entry is listed by 'wb services list' in a state
+#     that is right for this runner: installed where there is a user service
+#     manager (macOS runners have launchd), 'no service manager' where there
+#     isn't (ubuntu runners have no user bus), 'not on this platform' for a
+#     service scoped to the other OS. Anything else -- pending approval, not
+#     enabled, skipped -- means the module's services didn't install.
+if [[ "${services_count}" -gt 0 ]]; then
+    services_out="$("${WB}" services list 2>&1)"
+    for ((i = 0; i < services_count; i++)); do
+        svc="$(yq ".services[${i}].name" "${MANIFEST}")"
+        if echo "${services_out}" | grep -Eq "^${MODULE_NAME} +${svc} +(installed|no service manager|not on this platform)( |\$)"; then
+            ok "wb services list shows '${svc}' in a valid state"
+        else
+            fail "wb services list does not show '${svc}' installed, without a service manager, or off this platform:"
+            echo "${services_out}"
+        fi
+    done
 fi
 
 # 4. Every deploy[] destination for this platform actually landed. Entries
@@ -190,6 +217,16 @@ if "${WB}" remove "${MODULE_NAME}" >"${WORK}/remove.log" 2>&1; then
     fi
 else
     fail "wb remove ${MODULE_NAME} failed"; cat "${WORK}/remove.log"
+fi
+
+# 9b. A module that declared services leaves no unit or agent behind.
+if [[ "${services_count}" -gt 0 ]]; then
+    leftover="$(ls "${XDG_CONFIG_HOME}/systemd/user/workbench--${MODULE_NAME}--"* "${HOME}/Library/LaunchAgents/com.workbench.${MODULE_NAME}."*.plist 2>/dev/null)"
+    if [[ -z "${leftover}" ]]; then
+        ok "wb remove ${MODULE_NAME} left no service unit or launchd agent behind"
+    else
+        fail "wb remove ${MODULE_NAME} left service files behind:"; echo "${leftover}"
+    fi
 fi
 
 echo

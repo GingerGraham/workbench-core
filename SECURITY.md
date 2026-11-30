@@ -44,6 +44,21 @@ worth reporting against specifically:
   with no terminal, that consent is automatic on a `manual` or `track`
   sync (kept as designed, security status N12); the scheduled sync never
   runs a hook without it.
+- **A module's background services need your consent, and the unit
+  files are engine-computed.** A module's `services:` entries
+  (`docs/decisions-log.md` D137) are installed only after you allow them on
+  that machine (`wb add --allow-services`, `wb services enable`), and the
+  consent is bound to the definition — name, command, triggers — so a
+  release that changes what runs or when asks again, and a background sync
+  leaves the installed units as they are. Unit and label names and paths
+  are computed by core, never taken from the manifest. Core writes or
+  removes only a file that carries its own marker for that module and
+  service, and leaves anything else alone. Every command element and
+  watched path is limited to `A-Z a-z 0-9 . _ / : = @ + -`, so it needs no
+  quoting and carries no systemd specifier (`%`), no expansion (`$`) and no
+  XML metacharacter. The service unit sets `NoNewPrivileges=yes` and
+  `RestrictSUIDSGID=yes` on Linux; launchd has no equivalent, as with the
+  scheduled sync below.
 - **A module's registered shell content is engine-computed, not
   author-specified**, and confined to that module's own snapshot
   namespace (`docs/architecture.md` principle 1, `lib/manifest/validate.sh`'s

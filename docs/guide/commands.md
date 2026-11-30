@@ -131,7 +131,7 @@ wb uninstall --dry-run    # see what would happen, change nothing
 wb uninstall
 ```
 
-Your modules' config files stay in place and keep working. Their functions and aliases stop in new shells. Backups, your settings, and your SSH config and keys are left alone.
+Your modules' config files stay in place and keep working. Their functions and aliases stop in new shells. Backups, your settings, and your SSH config and keys are left alone. The modules' background services are removed, and the note lists them. A service file that isn't workbench's is left where it is and named in the note.
 
 It leaves a note at `~/workbench-removal-notes.md` that lists everything left behind, why, and how to remove each part. To take a module's config out too, run `wb remove <name> --restore` before uninstalling.
 
@@ -161,6 +161,7 @@ Useful options:
 | `--skip-layer <id>` | Don't add the module's block to one of your config files. `<id>` is `gitconfig`, `ssh_config`, `tmux.conf` or `vimrc`. |
 | `--private` | The repository is private. Workbench creates a deploy key for it. |
 | `--allow-hooks` | Let the module run its own setup step after each update. Off unless you allow it. |
+| `--allow-services` | Let the module install the background services it declares. Off unless you allow it. See [`wb services`](#wb-services). |
 
 Adding back a module you removed doesn't need its URL again. Workbench shows the version you were on and the latest release, and asks which you want. `--latest` or `--keep-version` answers in advance.
 
@@ -174,6 +175,8 @@ wb remove cloud --restore    # stop using it, and put back what it replaced
 ```
 
 `--restore` shows what it will put back and asks first.
+
+If the module installed background services, they're removed too, so nothing keeps running for a module you no longer use. Adding it back installs them again without asking.
 
 To remove workbench itself, use [`wb uninstall`](#wb-uninstall).
 
@@ -225,6 +228,8 @@ wb sync enable shell     # start again
 
 This is separate from [`wb scheduler`](#wb-scheduler), which turns background updates on for the whole machine. A module only updates in the background when both are on.
 
+Turning updates off doesn't touch the module's background services (see [`wb services`](#wb-services)).
+
 ### `wb load`
 
 Turns a module's shell functions, aliases and prompt setup on or off in new shells. Updates and config files carry on. Use it to find out whether a module's shell code is causing a problem.
@@ -234,7 +239,7 @@ wb load disable shell    # new shells don't load it
 wb load enable shell     # load it again
 ```
 
-A shell that's already open keeps what it loaded. Open a new terminal to see the change.
+A shell that's already open keeps what it loaded. Open a new terminal to see the change. Background services (see [`wb services`](#wb-services)) keep running.
 
 Which one do you want?
 
@@ -245,6 +250,32 @@ Which one do you want?
 | Take out one of its config files. | `wb files restore <name> <file>` |
 | Stop using it. Its config stays in place. | `wb remove <name>` |
 | Stop using it and take its config out. | `wb remove <name> --restore` |
+
+### `wb services`
+
+Some modules declare background services: a command that runs at login, or when a file or directory changes. Workbench installs them as systemd user units on Linux and launchd agents on macOS. Nothing is installed until you allow it, once per module, on each machine.
+
+```sh
+wb services                    # list them, with their state and triggers
+wb services enable awsconfd    # show what they run, ask, then install
+wb services enable awsconfd --yes   # no question (needed without a terminal)
+wb services disable awsconfd   # remove them and stop allowing them
+```
+
+`wb status` shows the same states under each module that declares services.
+
+| State | Meaning |
+|---|---|
+| `installed` | In place, and you allowed this definition. |
+| `not enabled` | The module declares it. You haven't allowed it. Run `wb services enable <name>`. |
+| `pending approval` | The module changed what runs or when. Run `wb update <name>` in a terminal to see the change and decide. |
+| `no service manager` | No user systemd or launchd here: a container, or WSL without systemd. |
+| `skipped: <file> isn't workbench's` | A file you made is already at the unit's path. It's left alone. |
+| `not on this platform` | The service is for the other operating system. |
+
+What you allow is the definition: each service's name, command and triggers. A new release that only changes the code behind a service you allowed doesn't ask again. One that changes what runs, or when, does, the next time you run `wb update` in a terminal. A background update leaves the installed units as they are.
+
+[`wb remove`](#wb-remove) and [`wb uninstall`](#wb-uninstall) remove a module's services. [`wb sync`](#wb-sync) and [`wb load`](#wb-load) leave them running. See [Troubleshooting](troubleshooting.md) if services stop when you log out.
 
 ### `wb module`
 

@@ -25,6 +25,7 @@ The full field reference is the [manifest specification](https://github.com/Ging
 - [Publishing module info and docs](#publishing-module-info-and-docs)
 - [Normalising the CPU architecture name](#normalising-the-cpu-architecture-name)
 - [Hooks](#hooks)
+- [Running a background service](#running-a-background-service)
 - [Integrating a standalone tool](#integrating-a-standalone-tool)
 - [Dev-mode disk duplication](#dev-mode-disk-duplication)
 - [Testing your manifest](#testing-your-manifest)
@@ -197,7 +198,7 @@ For each `deploy[]` entry:
 - **Other places the tool reads.** If the tool reads its config from more than one place, list the others in `yield_to`. A user who already has one isn't given a second, and `wb files use` can move theirs aside cleanly if they choose yours.
 - **Linked files** (`link`, `link_tree`) follow every release. If the tool writes into what you link, such as a lock file or a cache, each write holds that file at its current version until the user decides. Prefer copied files for a config directory the tool writes into.
 
-Never write outside your own directory from a hook. If a hook would need to, for example to add an `Include` line or set a global git value, declare a layer instead (next section). If neither a layer nor a `deploy` entry fits, that's a gap in workbench: [raise it](https://github.com/GingerGraham/workbench-core/issues) rather than working around it.
+Never write outside your own directory from a hook. If a hook would need to, for example to add an `Include` line or set a global git value, declare a layer instead (next section). If it would need to install a user service, declare a [background service](#running-a-background-service) instead. If none of a service, a layer or a `deploy` entry fits, that's a gap in workbench: [raise it](https://github.com/GingerGraham/workbench-core/issues) rather than working around it.
 
 Executables don't go through `deploy`: `~/.local/bin/` is off limits to it. See [Integrating a standalone tool](#integrating-a-standalone-tool) for how to put a command on `PATH`.
 
@@ -548,6 +549,43 @@ A hook must not write the user's files. See [Deploying files](#deploying-files).
 
 **A new or changed hook waits for the user's approval.** Background updates only run a hook at a version the user has already approved on that machine. A hook that's new or has changed is left waiting until the user next runs `wb update`, `wb add` or `wb track` in a terminal, which asks. So if you change a `run_on: changed` hook in a release, don't expect it to run everywhere straight away.
 
+## Running a background service
+
+A module can ask for a command to run in the background: at login, when a file or directory changes, or both. You declare it in the manifest. Workbench installs it, and the user decides whether it's allowed on their machine.
+
+```yaml
+core_api: ">=1.15 <2.0"
+services:
+  - name: build
+    command: ["bin/mytool", "build", "--quiet"]
+    watch: [~/.config/mytool/conf.d]
+    at_login: true
+    platforms: [linux, macos]
+```
+
+Each service needs a `name` and a `command`, and at least one of `watch` and `at_login: true`. Without a trigger the service would never run. `platforms` defaults to both.
+
+- `name` is lowercase words joined by single hyphens, such as `build` or `sync-now`.
+- `command` is a list: the first item is an executable file in your repository (not a symlink), and the rest are its arguments. Workbench runs it by its `current` path, so it follows your updates.
+- `watch` is a list of paths under the home directory, each starting `~/`. The command runs when anything at that path changes. A path that doesn't exist yet is fine: nothing is created for you.
+- Every item in `command`, and every `watch` path, uses only letters, digits and `. _ / : = @ + -`. No spaces, quotes, `%` or `$`. That is what lets workbench write them into a unit file without quoting, and the validator tells you which one breaks the rule.
+- Write `command`, `watch` and `platforms` in `[a, b]` form on one line, as for hooks. The validator checks that workbench reads your block the way a YAML parser does.
+
+Your command runs from the user's login session, not from a shell: none of your shell functions exist there. It gets `WORKBENCH_MODULE_NAME` and `WORKBENCH_MODULE_DIR` in its environment, and it can't gain privileges (no `sudo`, no setuid).
+
+**What users see.** Nothing is installed until they allow it, once per module, on each machine:
+
+- `wb add <name> <url> --allow-services` allows it as part of adding the module.
+- `wb services enable <name>` shows what the services run and when, and asks.
+- `wb services` lists them, and `wb status` shows each one's state.
+- `wb remove` and `wb uninstall` take the units away. Workbench only ever removes a unit it wrote. A file of the user's own at the same path is left alone, and the service is skipped with a warning.
+
+**Updates.** What the user approved is the definition: each service's name, command and triggers. A new release that only changes the code behind your command needs no new approval. A release that changes what runs or when, such as a different argument or another `watch` path, asks again the next time the user runs `wb update` in a terminal. A background update leaves the installed units as they are and says so. Plan for that: a changed definition reaches users when they next approve it, not when you release.
+
+**Where it can't run.** On a machine with no user service manager, such as a container or WSL without systemd, workbench installs nothing and says so once. On Linux, user services stop when the user logs out unless lingering is on (`loginctl enable-linger $USER`).
+
+Don't write a unit file from a hook or a `deploy` entry. Both are refused paths, and the unit wouldn't be removed with the module.
+
 ## Integrating a standalone tool
 
 Some tools exist before their workbench module does: a command-line program with its own installer and its own repository. Integrating one means adding a manifest and a `shell/` directory. It doesn't mean changing the tool.
@@ -596,7 +634,7 @@ installed-mytool() {
 
 **5. Defaults users may change** go in `overrides_src`. See [Shipping overridable defaults](#shipping-overridable-defaults-overrides_src).
 
-**6. Background services**, such as a watcher that runs when a file changes, aren't supported yet. Don't write one from a hook or a `deploy` entry.
+**6. Background services**, such as a watcher that runs when a file changes, go in a `services:` entry. See [Running a background service](#running-a-background-service). Point the command at your tool's path inside the module and workbench handles the unit.
 
 ## Dev-mode disk duplication
 
