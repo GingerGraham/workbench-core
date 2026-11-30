@@ -4,6 +4,21 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`wb version` and `wb status` show your Core API level.** Modules state
+  which Core API levels they work with, but until now the only place you saw
+  yours was the error that held a module back. `wb version` prints a
+  `Core API:` line and `wb status` starts with one. If the version file
+  records a different level, a second line says so and that the next
+  `wb update` or `wb apply` rewrites it; both commands still only read.
+
+### Fixed
+
+- **`wb status` judges a pinned module against the Core API level the
+  running release provides,** not the number last written to the version
+  file, which can lag behind it.
+
 ## [2.35.0] - 2026-11-30
 
 ### Added

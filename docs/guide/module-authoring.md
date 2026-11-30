@@ -61,7 +61,7 @@ register:
       tier: tools
 ```
 
-`core_api:` is the range of Core API versions your module works with. Without it, workbench ignores `register:` and treats the manifest as deploy-only.
+`core_api:` is the range of Core API versions your module works with. Without it, workbench ignores `register:` and treats the manifest as deploy-only. A user sees their host's level with `wb version` or `wb status`.
 
 The older name, `.dotfiles-sync.yml` with `version: 1`, still works the same way. Use `workbench.yml` for anything new. The [manifest specification](https://github.com/GingerGraham/workbench-core/blob/main/contracts/manifest-spec.md) lists every field, and which filenames are found in what order.
 

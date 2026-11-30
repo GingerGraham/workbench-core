@@ -971,7 +971,13 @@ _wb_cmd_update() {
 
 # ── version ────────────────────────────────────────────────────────────────
 _wb_cmd_version() {
+    local recorded
     log_info "workbench-core release: $(_workbench_release_version)"
+    # D138: the level a module's core_api: range is checked against.
+    log_info "Core API: ${_WB_CORE_API_VERSION_CURRENT}"
+    if recorded="$(_workbench_core_api_recorded_drift)"; then
+        log_info "  the version file still records ${recorded}; the next 'wb update' or 'wb apply' rewrites it"
+    fi
     log_info "loaded script versions:"
     _workbench_print_script_versions
 }
@@ -1026,7 +1032,19 @@ _wb_status_check_rendered_lists() {
 
 _wb_cmd_status() {
     local name mode ref sha enabled load_enabled registered hooks_pending held_core_api fast="no"
+    local status_manifest status_range status_api recorded
     [[ "$(workbench_cadence_seconds)" -eq "${WORKBENCH_CADENCE_FAST_SECONDS}" ]] && fast="yes"
+
+    # D138: what the running code provides. Every sync entry point restates
+    # the version file to this before it gates (D36, D135), so it is the
+    # level a module is checked against — and the D108 check below uses it
+    # too, so this line and the per-module lines can't disagree.
+    status_api="${_WB_CORE_API_VERSION_CURRENT}"
+    printf 'workbench-core %s, Core API %s\n' "$(_workbench_release_version)" "${status_api}"
+    if recorded="$(_workbench_core_api_recorded_drift)"; then
+        printf "  the version file still records Core API %s; the next 'wb update' or 'wb apply' rewrites it\n" "${recorded}"
+    fi
+    echo
 
     printf '%-20s %-10s %-20s %-10s %-10s %-6s %-10s %-14s\n' "MODULE" "MODE" "REF" "SHA" "SYNC" "LOAD" "REGISTERED" "HOOKS_PENDING"
     while IFS= read -r name; do
@@ -1050,12 +1068,10 @@ _wb_cmd_status() {
         fi
         # D108: a pinned or sync-disabled module stays put while core moves on.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
-            local status_manifest status_range status_api
             status_manifest="$(workbench_resolve_manifest_path "$(workbench_module_current_dir "${name}")" 2>/dev/null)"
             status_range=""
             [[ -n "${status_manifest}" ]] && status_range="$(workbench_manifest_scalar core_api "${status_manifest}")"
-            status_api="$(_workbench_core_api_version)"
-            if [[ -n "${status_range}" && -n "${status_api}" ]] && ! _wb_version_satisfies "${status_api}" "${status_range}"; then
+            if [[ -n "${status_range}" ]] && ! _wb_version_satisfies "${status_api}" "${status_range}"; then
                 printf "  %s: this version needs Core API %s and this host has %s, so it may not work — 'wb track %s --latest' moves it on\n" "${name}" "${status_range}" "${status_api}" "${name}"
             fi
         fi
@@ -3723,7 +3739,10 @@ _wb_help_status() {
     cat <<'EOF'
 Usage: wb status
 
-Prints one line per registered module: its TRACK_MODE, tracked ref,
+Starts with the workbench-core release and the Core API level it provides —
+the level each module's core_api: range is checked against.
+
+Then prints one line per registered module: its TRACK_MODE, tracked ref,
 resolved commit SHA, whether that module's own sync is enabled, whether
 its shell content loads, and whether it's registered at all. Also warns when
 a module's version doesn't support this host's core, and reports whether the
@@ -4409,8 +4428,12 @@ _wb_help_version() {
 Usage: wb version
 
 Prints the workbench-core release version (from the repo-root VERSION
-file) and the script-local version registered by every file loaded into
-this process.
+file), the Core API level this release provides, and the script-local
+version registered by every file loaded into this process.
+
+A module's core_api: range is checked against that Core API level. If the
+version file (~/.config/workbench/core/version) records a different level,
+a line says so; the next 'wb update' or 'wb apply' rewrites it. Read-only.
 EOF
 }
 
