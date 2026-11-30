@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-11-30
+
 ### Added
 
 - **`wb version` and `wb status` show your Core API level.** Modules state
