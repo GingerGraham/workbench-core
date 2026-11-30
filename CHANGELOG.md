@@ -4,8 +4,32 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Modules can run background services, Core API 1.15.** A module declares
+  a `services:` list in its manifest: a command that runs at login, when a
+  file or directory changes, or both. Workbench installs it as a systemd user
+  unit on Linux or a launchd agent on macOS, chooses every unit name and path
+  itself, and removes only what it wrote. Nothing is installed until you allow
+  it, once per module on each machine: `wb add <name> <url> --allow-services`
+  or `wb services enable <name>`. What you allow is the definition (name,
+  command and triggers), so a new release that only changes the code behind a
+  service doesn't ask again, while one that changes what runs or when does,
+  the next time you run `wb update` in a terminal. A background update leaves
+  the installed units as they are. A host with no user service manager, such
+  as a container, gets a one-line note and nothing installed.
+- **`wb services`** lists the services your modules declare, with their state
+  and triggers; `wb services enable <name>` and `wb services disable <name>`
+  allow and remove them. `wb status` shows the same states under each module
+  that declares services.
+
 ### Changed
 
+- **`wb remove` and `wb uninstall` remove a module's background services,**
+  so nothing keeps running for a module you've removed. `wb add` brings them
+  back without asking again. `wb uninstall` lists them in its preview and in
+  its removal notes, and names any service file that isn't workbench's and
+  was left alone. `wb load disable` and `wb sync disable` leave them running.
 - **The manifest examples in the manifest spec now pass the validator.** The
   two quick-start examples that registered shell functions deployed to a path
   workbench refuses, so anyone who copied one got a manifest that failed

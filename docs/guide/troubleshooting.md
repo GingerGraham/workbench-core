@@ -77,6 +77,24 @@ Some modules run a setup step after an update. The `HOOKS_PENDING` column in `wb
 
 Run `wb update <name>` in a terminal. It shows what changed and asks before running it.
 
+## A module's service isn't installed: "no user service manager"
+
+A module can declare background services (see [`wb services`](commands.md#wb-services)). On a host with no user systemd session, workbench installs nothing and logs one line: `<module>: services (<names>) not installed — no user service manager on this host`. That's usual in containers, in CI, and under WSL without systemd. Units installed earlier on a host that has one are left as they are.
+
+To check, run `systemctl --user show-environment`. If it fails, there's no user session. Log in normally rather than through `su`, or turn on systemd in WSL, then run `wb update <name>`. On macOS this message means `launchctl` wasn't found.
+
+If `wb services` says `not enabled` or `pending approval` instead, that's a decision waiting on you: run the command it names.
+
+## My module's services stop when I log out
+
+On Linux, user services run only while you have a session. To keep them (and the background update timer) running after you log out:
+
+```sh
+loginctl enable-linger "$USER"
+```
+
+Then run `wb update <name>` so the services are set up again.
+
 ## Modules don't update on their own
 
 Background updates are off until you turn them on:

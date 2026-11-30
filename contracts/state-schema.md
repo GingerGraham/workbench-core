@@ -48,7 +48,10 @@ ${XDG_DATA_HOME:-~/.local/share}/workbench/modules/<name>/
 ├── files.forms        linked entries the user chose to have managed as copies (D81)
 ├── files.displaced    user files moved aside by 'wb files use' (D81)
 ├── files.pending      targets waiting on a decision (D81; absent when none)
-└── sums/<snapshot>    checksums recorded when each snapshot was fetched (D81)
+├── sums/<snapshot>    checksums recorded when each snapshot was fetched (D81)
+└── services/          only for a module with `services:` (D137)
+    ├── approved.list  the service lines the user last approved, for showing what changed
+    └── <service>.log  macOS only: the launchd agent's stdout and stderr
 ```
 
 `<name>` = the module's registration name (its catalog/`wb add` name).
@@ -80,6 +83,10 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 | `ALLOW_HOOKS` | `true`/`false` — per-machine hook gate, mirrors the manifest's hook declaration | `false` |
 | `HOOKS_APPROVED_SHA` | Commit whose `post_deploy` hook the user last approved (docs/decisions-log.md D76) | — |
 | `HOOKS_PENDING` | `true`/`false` — a hook was deferred by an unattended sync and is owed a run on the next interactive one | `false` |
+| `ALLOW_SERVICES` | `true`/`false` — this machine allows this module's `services:` (docs/decisions-log.md D137). Set by `wb add --allow-services` and `wb services enable`; cleared by `wb services disable`. `wb remove` leaves it | `false` |
+| `SERVICES_APPROVED_DIGEST` | sha256 of the module's parsed service lines (this platform's, sorted) that the user last approved. Consent is bound to this definition, not to a commit. Empty with `ALLOW_SERVICES=true` means the allowance was given and nothing has been approved yet | — |
+| `SERVICES_PENDING` | `true`/`false` — the declared definition differs from the approved one, and an unattended sync couldn't ask. The installed units are left as they are until `wb update <name>` is run in a terminal | `false` |
+| `SERVICES_INSTALLED` | Space-separated unit base names (`workbench--<module>--<service>`) or launchd labels (`com.workbench.<module>.<service>`) core wrote and still owns | — |
 | `PENDING_SHA` | A newly-resolved `latest` release currently held in cooldown, not yet adopted (docs/decisions-log.md D77) | — |
 | `PENDING_SINCE` | Unix epoch seconds this host first saw `PENDING_SHA` — measured against `RELEASE_COOLDOWN_DAYS` | — |
 | `HELD_CORE_API` | The `core_api` range of a fetched release this host's Core API doesn't satisfy; the module stays on its current release until core is updated, and `wb status` shows it. Cleared when a release is adopted (docs/decisions-log.md D91) | — |
@@ -105,7 +112,8 @@ ${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/adoption.log
 Append-only, tab-separated, one line per event, never rotated (≈120
 bytes/line): `<utc-iso8601>\t<event>\t<module>\t<old_sha>\t<new_sha>\t<ref>\t<reason>`.
 `<event>` is one of `adopt`, `cooldown-start`, `hook-run`, `hook-failed`,
-`hook-deferred`. Written by `_wb_adoption_log_event`
+`hook-deferred`, `services-approved`, `services-deferred` (the last two carry
+the old and new definition digests in the sha columns, D137). Written by `_wb_adoption_log_event`
 (`lib/sync/engine.sh`) — a local record of what this host adopted and ran,
 and when, for incident response (docs/decisions-log.md D77).
 

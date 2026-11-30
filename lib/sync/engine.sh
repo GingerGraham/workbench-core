@@ -603,6 +603,40 @@ workbench_run_post_deploy_hook() {
     return 0
 }
 
+# ── Services (docs/decisions-log.md D137) ──────────────────────────────────────
+# _wb_engine_require_services
+# Lazy-loads lib/sync/services.sh and its one dependency, the same
+# _wb_require-or-private-fallback shape as _wb_engine_require_files.
+_wb_engine_require_services() {
+    if command -v _wb_require &>/dev/null; then
+        _wb_require core/installers-common.sh sync/services.sh
+        return 0
+    fi
+    local _wb_es_dep
+    for _wb_es_dep in core/installers-common.sh sync/services.sh; do
+        if command -v _workbench_script_version_registered &>/dev/null \
+            && _workbench_script_version_registered "lib/${_wb_es_dep}"; then
+            continue
+        fi
+        # shellcheck disable=SC1090
+        source "${_wb_engine_lib_dir}/../${_wb_es_dep}"
+    done
+}
+
+# _wb_engine_services <name> <reason>
+# Called right after each workbench_run_post_deploy_hook, with the same
+# reason. A module that declares no services, and has none installed, costs
+# one grep and changes nothing: services.sh isn't even loaded for it.
+_wb_engine_services() {
+    local name="$1" reason="$2" manifest
+    manifest="$(workbench_resolve_manifest_path "$(workbench_module_current_dir "${name}")" 2>/dev/null)" || manifest=""
+    if [[ -z "$(workbench_module_conf_get "${name}" SERVICES_INSTALLED "")" ]]; then
+        [[ -n "${manifest}" ]] && grep -q '^services:' "${manifest}" 2>/dev/null || return 0
+    fi
+    _wb_engine_require_services
+    workbench_services_reconcile "${name}" "${reason}" || true
+}
+
 # ── Per-module sync ────────────────────────────────────────────────────────────
 # _wb_engine_require_files
 # Lazy-loads lib/files/lifecycle.sh (D81), lib/files/layers.sh (D82) and
@@ -694,6 +728,7 @@ workbench_sync_module() {
             workbench_module_conf_set "${name}" PENDING_SINCE ""
         fi
         workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
+        _wb_engine_services "${name}" "${reason}"
         return 0
     fi
 
@@ -716,6 +751,7 @@ workbench_sync_module() {
                 log_info "${name}: new release ${ref_label} (${new_sha:0:7}) first seen — holding ${cooldown_days}d before unattended adoption ('wb update ${name}' adopts it now)"
                 _wb_adoption_log_event "cooldown-start" "${name}" "${current_sha}" "${new_sha}" "${ref_label}" "${reason}"
                 workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
+                _wb_engine_services "${name}" "${reason}"
                 return 0
             fi
             case "${pending_since}" in
@@ -726,6 +762,7 @@ workbench_sync_module() {
             if [[ "${held_for}" -lt "${needed}" ]]; then
                 log_info "${name}: ${ref_label} (${new_sha:0:7}) in cooldown — $(( (needed - held_for + 3599) / 3600 ))h remaining"
                 workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
+                _wb_engine_services "${name}" "${reason}"
                 return 0
             fi
         fi
@@ -855,6 +892,7 @@ workbench_sync_module() {
     workbench_render_getters_list "${name}"
     workbench_deploy_module "${name}"
     workbench_run_post_deploy_hook "${name}" "${reason}" "true" "${is_first}"
+    _wb_engine_services "${name}" "${reason}"
 
     return 0
 }

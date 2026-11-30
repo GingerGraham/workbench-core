@@ -9,6 +9,21 @@
 # shellcheck disable=SC2015
 command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/remove.sh" "0.3.0" || true
 
+# _wb_remove_services <name>
+# A removed module's snapshots stay on disk, so a unit left behind would keep
+# working. Take them down; ALLOW_SERVICES and the approved definition stay, so
+# 'wb add <name>' puts them back on its first sync without asking again (D137).
+# Sets _WB_REMOVE_SERVICES_NOTE for the log line: empty for a module that had
+# none, so its output is what it always was.
+_wb_remove_services() {
+    local name="$1"
+    _WB_REMOVE_SERVICES_NOTE=""
+    [[ -n "$(workbench_module_conf_get "${name}" SERVICES_INSTALLED "")" ]] || return 0
+    _wb_require sync/services.sh
+    workbench_services_teardown "${name}"
+    _WB_REMOVE_SERVICES_NOTE=", and its background services are removed"
+}
+
 # workbench_cmd_remove <name> [--restore [--yes]]
 # --restore (docs/decisions-log.md D81): first 'wb files restore <name> all'
 # — same preview and confirmation (bin/wb's _wb_files_restore_run) — and
@@ -60,10 +75,12 @@ workbench_cmd_remove() {
             *) log_error "wb remove: '${name}' is still registered — restore didn't complete; see above"; return 1 ;;
         esac
         workbench_module_conf_set "${name}" REGISTERED "false"
-        log_info "wb remove: '${name}' deregistered and its files put back — its snapshots are left in place; 'wb add ${name}' brings it back and asks whether to put its config back too"
+        _wb_remove_services "${name}"
+        log_info "wb remove: '${name}' deregistered and its files put back — its snapshots are left in place${_WB_REMOVE_SERVICES_NOTE}; 'wb add ${name}' brings it back and asks whether to put its config back too"
         return 0
     fi
 
     workbench_module_conf_set "${name}" REGISTERED "false"
-    log_info "wb remove: '${name}' deregistered — its deployed files, and its blocks in your config files (still active), are left in place; 'wb add ${name}' brings it back — to take them out and put back what it replaced, run 'wb remove ${name} --restore' instead"
+    _wb_remove_services "${name}"
+    log_info "wb remove: '${name}' deregistered — its deployed files, and its blocks in your config files (still active), are left in place${_WB_REMOVE_SERVICES_NOTE}; 'wb add ${name}' brings it back — to take them out and put back what it replaced, run 'wb remove ${name} --restore' instead"
 }

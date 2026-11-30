@@ -93,6 +93,30 @@ _wb_uninstall_rc_files() {
 # _wb_uninstall_our_link
 # True when ~/.local/bin/wb is a symlink into core's state. Anything else
 # there belongs to someone else.
+# _wb_uninstall_service_modules
+# Every module (registered or not) with background services installed, one
+# per line. Services belong to the module, not to core, so they go with
+# uninstall: the units point at snapshots that would otherwise stay on disk
+# and keep working (D137).
+_wb_uninstall_service_modules() {
+    local module
+    while IFS= read -r module; do
+        [[ -z "${module}" ]] && continue
+        [[ -n "$(workbench_module_conf_get "${module}" SERVICES_INSTALLED "")" ]] && printf '%s\n' "${module}"
+    done < <(workbench_list_all_modules)
+}
+
+# _wb_uninstall_service_names <module>
+# The module's installed services, by name, comma-separated.
+_wb_uninstall_service_names() {
+    local module="$1" base service out=""
+    for base in $(workbench_module_conf_get "${module}" SERVICES_INSTALLED ""); do
+        service="$(_wb_services_base_service "${module}" "${base}")" || service="${base}"
+        out="${out:+${out}, }${service}"
+    done
+    printf '%s\n' "${out}"
+}
+
 _wb_uninstall_our_link() {
     local link="${HOME}/.local/bin/wb"
     [[ -L "${link}" ]] || return 1
@@ -408,6 +432,9 @@ _wb_uninstall_write_notes() {
         if workbench_scheduler_enabled; then
             echo "- The scheduled sync timer."
         fi
+        while IFS= read -r module; do
+            [[ -n "${module}" ]] && echo "- The background services of \`${module}\`: $(_wb_uninstall_service_names "${module}"). They run its own commands, so they go with workbench; \`wb services enable ${module}\` turns them back on after reinstalling."
+        done < <(_wb_uninstall_service_modules)
         echo "- Core's own files: \`$(_wb_uninstall_tilde "$(workbench_module_dir core)")\`, \`$(_wb_uninstall_tilde "$(_wb_uninstall_config_root)/core")\` and \`$(_wb_uninstall_tilde "$(_wb_uninstall_cache_root)")\`."
         echo
         echo "## What this changes"
@@ -535,6 +562,9 @@ _wb_uninstall_preview() {
         [[ -n "${rc_file}" ]] && echo "  - the loader line in $(_wb_uninstall_tilde "${rc_file}")"
     done < <(_wb_uninstall_rc_files)
     workbench_scheduler_enabled && echo "  - the scheduled sync timer"
+    while IFS= read -r module; do
+        [[ -n "${module}" ]] && echo "  - the background services of ${module}: $(_wb_uninstall_service_names "${module}")"
+    done < <(_wb_uninstall_service_modules)
     echo "  - core's own files"
     echo
     if [[ -z "${modules}" ]]; then
@@ -608,7 +638,7 @@ workbench_cmd_uninstall() {
     done
 
     _wb_engine_require_files
-    _wb_require sync/scheduler.sh
+    _wb_require sync/scheduler.sh sync/services.sh
 
     local data_root notes tmp_notes modules="" module
     data_root="$(_wb_uninstall_data_root)"
@@ -669,6 +699,20 @@ workbench_cmd_uninstall() {
     # checks the file exists before sourcing it.
     local -a problems=()
     _wb_uninstall_stop_scheduler >/dev/null 2>&1
+
+    # Module services: only what workbench wrote. A unit that isn't ours, or
+    # that couldn't be taken down, is named in the notes.
+    local svc_module svc_left
+    while IFS= read -r svc_module; do
+        [[ -z "${svc_module}" ]] && continue
+        workbench_services_teardown "${svc_module}" >/dev/null 2>&1
+        while IFS= read -r svc_left; do
+            [[ -n "${svc_left}" ]] && problems+=("$(_wb_uninstall_tilde "${svc_left}") — ${svc_module}'s service unit, left because it isn't workbench's or couldn't be removed. Stop it with \`systemctl --user disable --now <unit>\` or \`launchctl unload\`, then delete the file")
+        done <<< "${WB_SERVICES_LEFT}"
+        if [[ -n "$(workbench_module_conf_get "${svc_module}" SERVICES_INSTALLED "")" ]]; then
+            problems+=("${svc_module}'s background services (\`$(workbench_module_conf_get "${svc_module}" SERVICES_INSTALLED "")\") — no user service manager was reachable to stop them. Stop and delete them from \`${XDG_CONFIG_HOME:-~/.config}/systemd/user\` or \`~/Library/LaunchAgents\` yourself")
+        fi
+    done < <(_wb_uninstall_service_modules)
 
     local rc_file
     while IFS= read -r rc_file; do

@@ -35,6 +35,7 @@ wins** — both cite the relevant section here in their own error output.
 - [`dest` validation](#dest-validation)
 - [Deploy modes, lifecycle and yield_to](#deploy-modes-lifecycle-and-yield_to)
 - [`layers`](#layers)
+- [`services`](#services)
 - [Hook contract](#hook-contract)
 - [The compatibility boundary — what would actually be breaking](#the-compatibility-boundary)
 - [Validating your manifest](#validating-your-manifest)
@@ -339,6 +340,11 @@ forward-compatibility posture as the rest of this spec.
 | `hooks.post_deploy.command` | yes, if `hooks.post_deploy` given | — | Non-empty list (argv form). `[0]` must exist in the repo. |
 | `hooks.post_deploy.run_on` | no | `changed` | `changed` \| `always` \| `initial`. |
 | `hooks.post_deploy.timeout` | no | `300` | Positive integer, seconds. |
+| `services[].name` | yes, per entry | — | `^[a-z0-9]+(-[a-z0-9]+)*$`, unique. Core API 1.15. |
+| `services[].command` | yes, per entry | — | Flow list, non-empty. `[0]` an executable regular file in the repo; every element in `A-Z a-z 0-9 . _ / : = @ + -`. |
+| `services[].watch` | no | — | Flow list of `~/` paths in that character set. |
+| `services[].at_login` | no | `false` | `true` \| `false`. With no `watch`, must be `true`. |
+| `services[].platforms` | no | (both) | Flow list containing only `linux`/`macos`. |
 
 ## `dest` validation
 
@@ -466,6 +472,53 @@ Raw files — no comment lines. For `gitconfig`, each line is `<key> <value>`, r
 
 A core that doesn't know an adapter, or a position, skips that layer with a warning and syncs everything else, so a module can adopt a future adapter without breaking hosts on an older core. `lib/manifest/validate.sh` treats both as errors.
 
+## `services`
+
+A module's request for per-user background services: a command that runs at login, or when a file or directory changes (docs/decisions-log.md D137, **new in Core API 1.15**). Core installs them as user-level systemd units on Linux and launchd agents on macOS, and removes them again. Core decides every path and name; the module declares what runs and when; the user allows it per machine.
+
+```yaml
+# workbench.yml — a module with a background service
+version: 2
+branch: main
+core_api: ">=1.15 <2.0"
+services:
+  - name: build                                # required
+    command: ["bin/awsconfd", "build", "--quiet"]  # required, argv form
+    watch: [~/.aws/config.d]                   # optional: run when this path changes
+    at_login: true                             # optional: run at login (default false)
+    platforms: [linux, macos]                  # optional (default: both)
+```
+
+Valid in `version: 1` and `version: 2` manifests alike (D46). Like `register:`, it is honoured only when the manifest declares `core_api`, and a module that uses it declares `core_api: ">=1.15 <2.0"`.
+
+| Field | Rule |
+|---|---|
+| `name` | Required. `^[a-z0-9]+(-[a-z0-9]+)*$`, unique within the manifest. No `--`, which keeps the `--` in a unit name unambiguous. |
+| `command` | Required. A flow list, non-empty. `command[0]` is a safe relative path (no leading `/`, no `..`) to a regular, executable file in the repo, not a symlink. Every element, and the module's own `current` path, uses only `A-Z a-z 0-9 . _ / : = @ + -`: nothing that needs quoting in a unit file or a plist. That excludes `%` and `$` (systemd specifiers and expansion), whitespace, quotes, `,`, `\|` and XML metacharacters. |
+| `watch` | A flow list of paths, each starting `~/`, in that character set, with no `..`, `.`, empty or trailing-`/` segment. Not checked against the deploy denylist: watching writes nothing. Core never creates a watched path. |
+| `at_login` | `true` or `false` (default `false`). |
+| `platforms` | A flow list containing only `linux` and `macos`. Default: both. |
+| (entry) | At least one of `watch` and `at_login: true`: a service with no trigger is an error. An unknown key is an **error** in `lib/manifest/validate.sh` and is ignored with a warning at sync time, so a module written for a later core still syncs on this one. |
+
+`command`, `watch` and `platforms` are read in flow form only, as `hooks.post_deploy.command` is. The validator compares what it reads (with `yq`) with what core's own reader reads, and fails if they differ.
+
+**Names, never from the manifest.** For a module registered as `<module>` (its name must itself match `^[a-z0-9]+(-[a-z0-9]+)*$`, else it gets no services and core says why):
+
+- systemd: `workbench--<module>--<service>.service`, plus `workbench--<module>--<service>.path` when `watch` is set, in `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
+- launchd: label `com.workbench.<module>.<service>`, file `~/Library/LaunchAgents/com.workbench.<module>.<service>.plist`.
+
+**Unit content.** The service is `Type=oneshot`, runs `<module current dir>/<command[0]> <args…>` (the logical `…/modules/<module>/current/…` path, never a snapshot), has `WORKBENCH_MODULE_NAME` and `WORKBENCH_MODULE_DIR` in its environment, and sets `NoNewPrivileges=yes` and `RestrictSUIDSGID=yes`. `watch` becomes `PathChanged=` lines in a `.path` unit; `at_login` becomes `WantedBy=default.target`. On macOS, `watch` is `WatchPaths`, `at_login` is `RunAtLoad`, and output goes to `<module dir>/services/<service>.log`. Core runs `systemctl --user daemon-reload` once per sync, then `enable --now` for the `.path` unit and `enable` (no `--now`) for the service when `at_login`.
+
+**Ownership.** The first line of a unit (the XML comment after the declaration, for a plist) is `# Managed by workbench-core: module <module>, service <service>.` Core writes or removes a file only if it is absent or carries that marker for the same module and service. Anything else at the path is skipped with a warning and left alone. A file is rewritten only when its content differs.
+
+**Consent.** Services run module code unattended, so they are opt-in per machine, like hooks, with one difference: consent is bound to the **definition** (name, command, triggers), not the commit, so new code behind an approved service needs no new approval, as with `register.shell` code. A changed definition does. `wb add <name> <url> --allow-services` and `wb services enable <name>` are the consent; `wb update` and `wb track` in a terminal ask about a changed definition; a background sync leaves the installed units as they are, sets `SERVICES_PENDING` and says so. See [state-schema.md](state-schema.md) for the `sync.conf` keys.
+
+**No service manager.** With no `systemctl`, or no user bus (containers, CI, WSL without systemd), or no `launchctl`, core writes nothing, logs one line per sync, and leaves any units installed earlier as they are. It never fails the module's sync.
+
+**Teardown.** `wb remove` and `wb uninstall` remove a module's services. `wb load disable` and `wb sync disable` don't touch them.
+
+**Not in this version:** `interval` and timers, debounce, socket activation, system-level units, a per-user override of `watch` paths.
+
 ## Hook contract
 
 `hooks.post_deploy` runs after a successful sync+deploy cycle for this
@@ -501,6 +554,8 @@ See `docs/guide/module-authoring.md` for the full hook environment (env vars
 exposed to a running hook) and a reference hook skeleton.
 
 ## The compatibility boundary
+
+`services:` is additive (D137): a core older than 1.15 ignores the key, as it ignores any unknown top-level key, so a manifest that declares it still syncs there and simply gets no services. A module that needs them declares `core_api: ">=1.15 <2.0"`, and an older core then holds it on its current release. The validator is strict where the sync engine is lenient: it rejects an unknown key inside a `services[]` entry, which the engine would only warn about.
 
 The additive approach above covers everything currently in scope. A genuine
 break would only be needed for something like changing `dest` validation

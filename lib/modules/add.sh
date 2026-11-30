@@ -11,7 +11,7 @@
 # shellcheck disable=SC2015
 command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/add.sh" "0.7.1" || true
 
-# workbench_cmd_add <name> [url] [--private] [--allow-hooks] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
+# workbench_cmd_add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
 # workbench_cmd_add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
 # The first sync is staged (docs/decisions-log.md D84): fetched, nothing
 # deployed, then bin/wb's _wb_install_modules shows which of the user's
@@ -28,8 +28,8 @@ command -v _workbench_register_script_version &>/dev/null && _workbench_register
 # Two or more names (docs/decisions-log.md D106) go through
 # workbench_add_modules — the same path as 'wb install --bundle': every
 # name is checked against the catalog before anything is registered, then
-# one question covers every new module. A url, --private and --allow-hooks
-# are per-repo decisions and only go with a single name.
+# one question covers every new module. A url, --private, --allow-hooks and
+# --allow-services are per-repo decisions and only go with a single name.
 #
 # A positional after the first name is a url if it contains '/' or ':'
 # (every shape workbench_valid_repo_url accepts does, and no valid module
@@ -39,7 +39,7 @@ command -v _workbench_register_script_version &>/dev/null && _workbench_register
 # back with its settings and asks which version (docs/decisions-log.md D108).
 # --latest and --keep-version answer that without asking.
 workbench_cmd_add() {
-    local name="" url="" private="false" allow_hooks="false" use_files="false" follow="false" yes="false"
+    local name="" url="" private="false" allow_hooks="false" allow_services="false" use_files="false" follow="false" yes="false"
     local keep_files="false" stage_only="false" skip_layers="" layer_id mode rc version_flag=""
     local -a extra_names=()
     local args=("$@")
@@ -49,6 +49,7 @@ workbench_cmd_add() {
         case "${a}" in
             --private)     private="true" ;;
             --allow-hooks) allow_hooks="true" ;;
+            --allow-services) allow_services="true" ;;
             --use-files)   use_files="true" ;;
             --keep-files)  keep_files="true" ;;
             --stage-only)  stage_only="true" ;;
@@ -99,7 +100,7 @@ workbench_cmd_add() {
     done
 
     if [[ -z "${name}" ]]; then
-        log_error "wb add: usage: wb add <name> [url] [--private] [--allow-hooks] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...  |  wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]..."
+        log_error "wb add: usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...  |  wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]..."
         return 2
     fi
     if [[ "${keep_files}" == "true" && "${use_files}" == "true" ]]; then
@@ -122,6 +123,10 @@ workbench_cmd_add() {
         fi
         if [[ "${allow_hooks}" == "true" ]]; then
             log_error "wb add: --allow-hooks is a per-module decision — add each module that should run hooks on its own ('wb add <name> --allow-hooks'). Nothing was changed."
+            return 2
+        fi
+        if [[ "${allow_services}" == "true" ]]; then
+            log_error "wb add: --allow-services is a per-module decision — add each module that should run background services on its own ('wb add <name> --allow-services'). Nothing was changed."
             return 2
         fi
         if [[ "${stage_only}" == "true" ]]; then
@@ -160,7 +165,7 @@ workbench_cmd_add() {
 
     if _wb_add_is_returning "${name}" "${url}"; then
         _wb_add_returning "${name}" "${version_flag}" "${private}" "${allow_hooks}" \
-            "${keep_files}" "${use_files}" "${follow}" "${yes}" "${skip_layers}"
+            "${keep_files}" "${use_files}" "${follow}" "${yes}" "${skip_layers}" "${allow_services}"
         return $?
     fi
 
@@ -192,6 +197,7 @@ workbench_cmd_add() {
     workbench_module_conf_set "${name}" REGISTERED "true"
     workbench_module_conf_set "${name}" SYNC_ENABLED "true"
     workbench_module_conf_set "${name}" ALLOW_HOOKS "${allow_hooks}"
+    _wb_add_allow_services "${name}" "${allow_services}"
 
     if [[ -n "${skip_layers}" ]]; then
         _wb_engine_require_files
@@ -303,7 +309,18 @@ _wb_add_returning_config() {
     log_info "wb add: ${name}'s config stays out — 'wb add ${name} --use-files' puts it back"
 }
 
-# _wb_add_returning <name> <version_flag> <private> <allow_hooks> <keep_files> <use_files> <follow> <yes> <skip_layers>
+# _wb_add_allow_services <name> <allow_services>
+# --allow-services is the consent to whatever the module declares: ALLOW on,
+# and no approved definition on record, which is what lets the first reconcile
+# of this very command approve what it finds (D137). Without the flag
+# nothing is written, so a returning module keeps what it had.
+_wb_add_allow_services() {
+    [[ "$2" == "true" ]] || return 0
+    workbench_module_conf_set "$1" ALLOW_SERVICES "true"
+    workbench_module_conf_set "$1" SERVICES_APPROVED_DIGEST ""
+}
+
+# _wb_add_returning <name> <version_flag> <private> <allow_hooks> <keep_files> <use_files> <follow> <yes> <skip_layers> [<allow_services>]
 # Brings back a deregistered module with its url, pin, sync, load and hook
 # settings. It always offers the choice of version. With nothing to decide, or
 # no terminal to ask on, the module returns as the user left it: a pin stays
@@ -311,7 +328,7 @@ _wb_add_returning_config() {
 # needs no network; only moving to the latest does (docs/decisions-log.md D108).
 _wb_add_returning() {
     local name="$1" version_flag="$2" private="$3" allow_hooks="$4" keep_files="$5"
-    local use_files="$6" follow="$7" yes="$8" skip_layers="$9"
+    local use_files="$6" follow="$7" yes="$8" skip_layers="$9" allow_services="${10:-false}"
     _wb_engine_require_files
     _wb_require distribution/resolve.sh modules/revert.sh
 
@@ -367,6 +384,7 @@ _wb_add_returning() {
     workbench_module_conf_set "${name}" REGISTERED "true"
     [[ "${private}" == "true" ]] && workbench_module_conf_set "${name}" PRIVATE "true"
     [[ "${allow_hooks}" == "true" ]] && workbench_module_conf_set "${name}" ALLOW_HOOKS "true"
+    _wb_add_allow_services "${name}" "${allow_services}"
     for layer_id in ${skip_layers}; do
         workbench_files_policy_set "${name}" "${layer_id}" skip
         log_info "wb add: ${name}: layer '${layer_id}' will be skipped"

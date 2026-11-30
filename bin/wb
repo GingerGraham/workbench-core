@@ -149,10 +149,15 @@ SETUP & HOST-LEVEL CONVERGENCE
                                and how to come back.
 
 MANAGING MODULES
-  add <name>... | <name> <url> [--private] [--allow-hooks] [--keep-files|--use-files] [--skip-layer <id>]
+  add <name>... | <name> <url> [--private] [--allow-hooks] [--allow-services] [--keep-files|--use-files] [--skip-layer <id>]
                                Register + immediately sync a new module.
   remove <name> [--restore]    Deregister (content on disk is left alone,
-                               unless --restore puts back what it replaced).
+                               unless --restore puts back what it replaced;
+                               its background services are removed).
+  services [list | enable <name> | disable <name>]
+                               Background services (user-level systemd units
+                               or launchd agents) that modules declare. Off
+                               until you allow a module's, per machine.
   revert <name> [<version>] [--list]
                                Go back to a version still on this machine and
                                stay there. No network needed.
@@ -869,6 +874,53 @@ _wb_cmd_scheduler() {
     esac
 }
 
+# ── services (D137) ────────────────────────────────────────────────────────
+_wb_cmd_services() {
+    _wb_require sync/services.sh
+    local sub="${1:-list}"; shift || true
+    case "${sub}" in
+        list)    workbench_services_list ;;
+        enable)  _wb_cmd_services_enable "$@" ;;
+        disable)
+            if [[ $# -ne 1 ]]; then
+                log_error "wb services: usage: wb services disable <name>"
+                return 2
+            fi
+            workbench_services_disable "$1"
+            ;;
+        *)
+            log_error "wb services: usage: wb services [list] | wb services enable <name> [--yes] | wb services disable <name>"
+            return 2
+            ;;
+    esac
+}
+
+_wb_cmd_services_enable() {
+    local name="" yes="false"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --yes|-y) yes="true" ;;
+            -*)
+                log_error "wb services enable: unknown flag '$1'"
+                return 2
+                ;;
+            *)
+                if [[ -n "${name}" ]]; then
+                    log_error "wb services enable: unexpected extra argument '$1'"
+                    return 2
+                fi
+                name="$1"
+                ;;
+        esac
+        shift
+    done
+    if [[ -z "${name}" ]]; then
+        log_error "wb services enable: usage: wb services enable <name> [--yes]"
+        return 2
+    fi
+    workbench_services_enable "${name}" "${yes}"
+}
+
 # ── update ─────────────────────────────────────────────────────────────────
 _wb_cmd_update() {
     local name="${1:-}"
@@ -992,6 +1044,10 @@ _wb_cmd_status() {
         if [[ -n "${held_core_api}" ]]; then
             printf "  %s held: needs Core API %s — run 'wb update core'\n" "${name}" "${held_core_api}"
         fi
+        # D137: background services, only for a module that declares any.
+        if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
+            _wb_status_services "${name}"
+        fi
         # D108: a pinned or sync-disabled module stays put while core moves on.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
             local status_manifest status_range status_api
@@ -1017,6 +1073,25 @@ _wb_cmd_status() {
     fi
 
     _wb_status_alias_clashes
+}
+
+# _wb_status_services <module>
+# One line per declared service: "  <module>: service <name> — <state>", with the
+# fix when there is one. Prints nothing for a module that declares none, and
+# doesn't load services.sh unless the manifest has a services: key.
+_wb_status_services() {
+    local name="$1" manifest svc state triggers fix
+    manifest="$(workbench_resolve_manifest_path "$(workbench_module_current_dir "${name}")" 2>/dev/null)" || return 0
+    [[ -n "${manifest}" ]] && grep -q '^services:' "${manifest}" 2>/dev/null || return 0
+    _wb_require sync/services.sh
+    while IFS='|' read -r svc state triggers fix; do
+        [[ -z "${svc}" ]] && continue
+        if [[ -n "${fix}" ]]; then
+            printf "  %s: service %s — %s (%s) — run '%s'\n" "${name}" "${svc}" "${state}" "${triggers}" "${fix}"
+        else
+            printf '  %s: service %s — %s (%s)\n' "${name}" "${svc}" "${state}" "${triggers}"
+        fi
+    done < <(workbench_services_module_lines "${name}")
 }
 
 # _wb_status_alias_clashes
@@ -3765,7 +3840,7 @@ EOF
 
 _wb_help_add() {
     cat <<'EOF'
-Usage: wb add <name> [url] [--private] [--allow-hooks] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
+Usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> [--latest | --keep-version] [--keep-files | --use-files]   (a module you removed earlier)
 
@@ -3776,8 +3851,8 @@ TRACK_MODE=latest.
 Several catalog names at once — 'wb add devtools cloud ai' — registers
 each one and asks the question below once, for all of them, like 'wb
 install --bundle'. Every name is checked first: if any isn't in the
-catalog, nothing is registered. A url, --private and --allow-hooks are
-decisions about one repo, so they only go with a single name.
+catalog, nothing is registered. A url, --private, --allow-hooks and
+--allow-services are decisions about one repo, so they only go with a single name.
 
 Before anything is written, if the module would touch config you already
 have — your ~/.gitconfig, a tmux.conf — it lists those files and asks:
@@ -3816,6 +3891,11 @@ the latest, and config you took out stays out.
                     key on first sync if one doesn't already exist).
   --allow-hooks   Permit this module's manifest-declared post_deploy hook
                     to actually run (hooks are opt-in per module).
+  --allow-services
+                  Permit this module's manifest-declared background
+                    services (user-level systemd units or launchd agents)
+                    to be installed. Opt-in per module, per machine. See
+                    'wb help services'.
   --keep-files    Answer keep without asking.
   --use-files     Answer use: where you already have your own config for
                     something this module ships, use the module's version
@@ -3856,6 +3936,10 @@ exactly as it is; nothing is deleted.
                 confirmation. Declining leaves the module registered.
   --yes       Skip the --restore confirmation.
 
+The module's background services (see 'wb help services') are removed, so
+nothing keeps running for a module you no longer use. 'wb add <name>' puts
+them back, without asking again.
+
 Core can't be removed this way: 'wb uninstall' removes workbench itself.
 EOF
 }
@@ -3891,7 +3975,8 @@ _wb_help_uninstall() {
 Usage: wb uninstall [--dry-run] [--yes]
 
 Removes workbench itself: the wb command, the loader lines in your shell rc
-files, the sync timer, and core's own files.
+files, the sync timer, every module's background services (see 'wb help
+services'), and core's own files.
 
 Modules are left in place. Their config files and blocks keep applying, but
 their functions, aliases and prompt setup stop in new shells, because the
@@ -3974,6 +4059,9 @@ Usage: wb sync enable|disable [<name>]  |  wb sync run-if-due
                               unless the current cadence interval has
                               elapsed. Not normally run by hand.
 
+Turning sync off doesn't touch the module's background services (see 'wb
+help services').
+
 Confused with 'wb track'? 'wb sync enable|disable' controls WHETHER a
 module is auto-synced at all; 'wb track' controls WHAT it tracks. A
 module can be registered with sync disabled entirely (frozen at its last
@@ -3990,7 +4078,8 @@ aliases, prompt setup, completions and environment. Use it to find out whether
 a module's shell code is causing a problem.
 
 Nothing else changes. The module stays registered and keeps updating, its
-config files and blocks keep applying, and 'wb tools' still lists its tools.
+config files and blocks keep applying, its background services keep running
+(see 'wb help services'), and 'wb tools' still lists its tools.
 'wb status' shows the setting in the LOAD column.
 
 After 'disable', open a new terminal to see the effect: a shell that's already
@@ -4005,6 +4094,52 @@ Which command do I want?
                              Take out one of its config files.
   wb remove <name>           Stop using it. Its config stays in place.
   wb remove <name> --restore Stop using it and take its config out.
+EOF
+}
+
+_wb_help_services() {
+    cat <<'EOF'
+Usage: wb services [list]
+       wb services enable <name> [--yes]
+       wb services disable <name>
+
+A module can declare background services: a command that runs at login, or
+when a file or directory changes. Workbench installs them as user-level
+systemd units on Linux and launchd agents on macOS. It chooses every unit
+name and path itself, and it only ever removes units it wrote.
+
+Nothing is installed until you allow it, once per module, per machine.
+
+  list (the default)
+                One line per service that a registered module declares: its
+                  state, and what triggers it.
+  enable <name> Show what the module's services run and when, ask, then
+                  allow and install them. --yes skips the question; without
+                  a terminal it is required.
+  disable <name>
+                Remove the module's services and stop allowing them. No
+                  question: it only removes what workbench wrote.
+
+What you approve is the definition: each service's name, command and
+triggers. A new release of the module that changes the code behind an
+approved service needs no new approval. One that changes what runs, or when,
+asks again at the next 'wb update <name>' you run in a terminal. A
+background update leaves the installed units as they are and says so.
+
+States in 'wb services' and 'wb status':
+
+  installed           in place and approved
+  not enabled         the module declares it; you haven't allowed it
+  pending approval    the definition changed; 'wb update <name>' asks
+  no service manager  no user systemd (a container, WSL without systemd)
+  skipped: <file> isn't workbench's
+                      a file you made is already at the unit's path
+  not on this platform
+
+'wb add <name> <url> --allow-services' allows a module's services as part of
+adding it. 'wb remove' and 'wb uninstall' remove them. 'wb sync disable' and
+'wb load disable' leave them running. On Linux, services stop when you log out
+unless 'loginctl enable-linger $USER' is set.
 EOF
 }
 
@@ -4352,6 +4487,7 @@ _wb_cmd_help() {
         sync)       _wb_help_sync ;;
         load)       _wb_help_load ;;
         scheduler)  _wb_help_scheduler ;;
+        services)   _wb_help_services ;;
         version)    _wb_help_version ;;
         completion) _wb_help_completion ;;
         help)       _wb_help_help ;;
@@ -4390,6 +4526,7 @@ case "${_wb_cmd}" in
     sync)       _wb_cmd_sync "$@" ;;
     load)       _wb_cmd_load "$@" ;;
     scheduler)  _wb_cmd_scheduler "$@" ;;
+    services)   _wb_cmd_services "$@" ;;
     update)     _wb_cmd_update "$@" ;;
     status)     _wb_cmd_status "$@" ;;
     functions)  _wb_cmd_functions "$@" ;;

@@ -46,7 +46,7 @@ _wb_completion_dispatch_commands() {
 # the same never-sourced, plain-text-introspection technique
 # _wb_completion_dispatch_commands already uses for the top-level dispatch
 # case, generalised to work on any of bin/wb's five sub-dispatchers
-# (_wb_cmd_tools/_wb_cmd_module/_wb_cmd_files/_wb_cmd_sync/_wb_cmd_scheduler) instead of
+# (_wb_cmd_tools/_wb_cmd_module/_wb_cmd_files/_wb_cmd_sync/_wb_cmd_scheduler/_wb_cmd_services) instead of
 # hand-listing each one's sub-commands a second time.
 #
 # Scoped to the named function's own body first — bin/wb has five
@@ -264,7 +264,7 @@ _wb_complete_layer_ids() {
 # keystroke instead (same principle as any dynamic bash completion that
 # shells out to its own binary for live state).
 _wb_completion_generate_bash() {
-    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs
+    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs
     # paste -s (not `tr '\n' ' '`) so the joined list has no trailing
     # space — a trailing space would leave compgen -W an empty extra word.
     commands="$(_wb_completion_dispatch_commands | paste -sd' ' -)"
@@ -274,6 +274,7 @@ _wb_completion_generate_bash() {
     module_subs="$(_wb_completion_subdispatch_commands _wb_cmd_module | paste -sd' ' -)"
     files_subs="$(_wb_completion_subdispatch_commands _wb_cmd_files | paste -sd' ' -)"
     scheduler_subs="$(_wb_completion_subdispatch_commands _wb_cmd_scheduler | paste -sd' ' -)"
+    services_subs="$(_wb_completion_subdispatch_commands _wb_cmd_services | paste -sd' ' -)"
     local flag_case
     # shellcheck disable=SC2016  # the expression is for the generated script to expand
     flag_case="$(_wb_completion_flag_case '${COMP_WORDS[2]:-}')"
@@ -362,6 +363,13 @@ ${flag_case}
         scheduler)
             [[ \${COMP_CWORD} -eq 2 ]] && COMPREPLY=( \$(compgen -W "${scheduler_subs}" -- "\${cur}") )
             ;;
+        services)
+            if [[ \${COMP_CWORD} -eq 2 ]]; then
+                COMPREPLY=( \$(compgen -W "${services_subs}" -- "\${cur}") )
+            elif [[ \${COMP_CWORD} -eq 3 && ( "\${COMP_WORDS[2]}" == "enable" || "\${COMP_WORDS[2]}" == "disable" ) ]]; then
+                COMPREPLY=( \$(compgen -W "\$(wb __complete registered-modules 2>/dev/null)" -- "\${cur}") )
+            fi
+            ;;
         *)
             ;;
     esac
@@ -379,7 +387,7 @@ EOF
 # not a shared abstraction, since the completion primitives themselves
 # (COMPREPLY/compgen vs _describe/compadd) are irreducibly different.
 _wb_completion_generate_zsh() {
-    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs
+    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs
     commands="$(_wb_completion_dispatch_commands | paste -sd' ' -)"
     sync_subs="$(_wb_completion_subdispatch_commands _wb_cmd_sync | paste -sd' ' -)"
     load_subs="$(_wb_completion_subdispatch_commands _wb_cmd_load | paste -sd' ' -)"
@@ -387,6 +395,7 @@ _wb_completion_generate_zsh() {
     module_subs="$(_wb_completion_subdispatch_commands _wb_cmd_module | paste -sd' ' -)"
     files_subs="$(_wb_completion_subdispatch_commands _wb_cmd_files | paste -sd' ' -)"
     scheduler_subs="$(_wb_completion_subdispatch_commands _wb_cmd_scheduler | paste -sd' ' -)"
+    services_subs="$(_wb_completion_subdispatch_commands _wb_cmd_services | paste -sd' ' -)"
     local flag_case
     # shellcheck disable=SC2016  # the expression is for the generated script to expand
     flag_case="$(_wb_completion_flag_case '${words[3]:-}')"
@@ -512,6 +521,16 @@ ${flag_case}
             if [[ \${CURRENT} -eq 3 ]]; then
                 local -a scheduler_subs; scheduler_subs=(${scheduler_subs})
                 _describe 'wb scheduler subcommand' scheduler_subs
+            fi
+            ;;
+        services)
+            if [[ \${CURRENT} -eq 3 ]]; then
+                local -a services_subs; services_subs=(${services_subs})
+                _describe 'wb services subcommand' services_subs
+            elif [[ \${CURRENT} -eq 4 && ( "\${words[3]}" == "enable" || "\${words[3]}" == "disable" ) ]]; then
+                local -a _wb_reg_mods
+                _wb_reg_mods=(\${(f)"\$(wb __complete registered-modules 2>/dev/null)"})
+                _describe 'module' _wb_reg_mods
             fi
             ;;
         *)

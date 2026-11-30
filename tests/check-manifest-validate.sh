@@ -647,6 +647,137 @@ else
     fail "D135: a lone validate.sh didn't warn and pass"; cat "${WORK}/d135-lone.log"
 fi
 
+# ── services[] (D137, Core API 1.15) ────────────────────────────────────────
+# _svc_check <label> <expect-error-substring|""> <services yaml> [<setup>]
+# A fresh directory with bin/build (executable), bin/plain (not), and a
+# manifest holding the given services block. An empty substring means the
+# manifest must validate.
+_svc_check() {
+    local label="$1" want="$2" yaml="$3" setup="${4:-}" d log
+    d="$(mktemp -d "${WORK}/svc.XXXXXX")"
+    log="${d}/validate.log"
+    mkdir -p "${d}/bin"
+    printf '#!/bin/sh\n' > "${d}/bin/build"; chmod +x "${d}/bin/build"
+    printf '#!/bin/sh\n' > "${d}/bin/plain"; chmod -x "${d}/bin/plain"
+    ln -s build "${d}/bin/link"
+    printf 'version: 2\nbranch: main\ncore_api: ">=1.15 <2.0"\nservices:\n%s\n' "${yaml}" > "${d}/workbench.yml"
+    [[ -n "${setup}" ]] && ( cd "${d}" && eval "${setup}" )
+    if "${VALIDATE}" "${d}/workbench.yml" >"${log}" 2>&1; then
+        if [[ -z "${want}" ]]; then ok "services: ${label}"; else fail "services: ${label} — validated, expected an error containing '${want}'"; fi
+    else
+        if [[ -z "${want}" ]]; then
+            fail "services: ${label} — rejected"; cat "${log}"
+        elif grep -qF -- "${want}" "${log}"; then
+            ok "services: ${label}"
+        else
+            fail "services: ${label} — rejected, but not with '${want}'"; cat "${log}"
+        fi
+    fi
+}
+
+_svc_check "the spec example validates" "" '  - name: build
+    command: ["bin/build", "--quiet"]
+    watch: [~/.aws/config.d]
+    at_login: true
+    platforms: [linux, macos]'
+_svc_check "a service with only at_login validates" "" '  - name: login-only
+    command: ["bin/build"]
+    at_login: true'
+_svc_check "a service with only watch validates" "" '  - name: watch-only
+    command: ["bin/build"]
+    watch: [~/a/b.d]'
+_svc_check "an uppercase name is rejected" "name must be lowercase" '  - name: Build
+    command: ["bin/build"]
+    at_login: true'
+_svc_check "a name with -- is rejected" "must not contain '--'" '  - name: a--b
+    command: ["bin/build"]
+    at_login: true'
+_svc_check "a missing name is rejected" "name is required" '  - command: ["bin/build"]
+    at_login: true'
+_svc_check "a duplicate name is rejected" "used twice" '  - name: build
+    command: ["bin/build"]
+    at_login: true
+  - name: build
+    command: ["bin/build"]
+    at_login: true'
+_svc_check "a command[0] that is not executable is rejected" "is not executable" '  - name: build
+    command: ["bin/plain"]
+    at_login: true'
+_svc_check "a command[0] that is missing is rejected" "does not exist in the repo as a regular file" '  - name: build
+    command: ["bin/nope"]
+    at_login: true'
+_svc_check "a command[0] that is a symlink is rejected" "is a symlink" '  - name: build
+    command: ["bin/link"]
+    at_login: true'
+_svc_check "a .. in command[0] is rejected" "without '..' segments" '  - name: build
+    command: ["../bin/build"]
+    at_login: true'
+_svc_check "a command given as a string is rejected" "must be a list (argv form)" '  - name: build
+    command: bin/build
+    at_login: true'
+_svc_check "a command in block form is rejected" "must use flow form" '  - name: build
+    command:
+      - bin/build
+    at_login: true'
+_svc_check "a % in an argument is rejected" "may only use" '  - name: build
+    command: ["bin/build", "%h"]
+    at_login: true'
+# shellcheck disable=SC2016  # the $ in the manifest is literal
+_svc_check "a \$ in an argument is rejected" "may only use" '  - name: build
+    command: ["bin/build", "$HOME"]
+    at_login: true'
+_svc_check "a space in an argument is rejected" "may only use" '  - name: build
+    command: ["bin/build", "a b"]
+    at_login: true'
+_svc_check "a watch path not starting ~/ is rejected" "must be ~/ followed by a path" '  - name: build
+    command: ["bin/build"]
+    watch: [/etc/x]'
+_svc_check "a .. in a watch path is rejected" "must be ~/ followed by a path" '  - name: build
+    command: ["bin/build"]
+    watch: [~/a/../b]'
+_svc_check "an empty segment in a watch path is rejected" "must be ~/ followed by a path" '  - name: build
+    command: ["bin/build"]
+    watch: [~/a//b]'
+_svc_check "a service with no trigger is rejected" "needs a trigger" '  - name: build
+    command: ["bin/build"]'
+_svc_check "at_login: false and no watch is rejected" "needs a trigger" '  - name: build
+    command: ["bin/build"]
+    at_login: false'
+_svc_check "a non-boolean at_login is rejected" "at_login must be true or false" '  - name: build
+    command: ["bin/build"]
+    at_login: "yes"'
+_svc_check "a platform other than linux/macos is rejected" "must be 'linux' or 'macos'" '  - name: build
+    command: ["bin/build"]
+    at_login: true
+    platforms: [windows]'
+_svc_check "an unknown key is rejected" "unknown key 'restart'" '  - name: build
+    command: ["bin/build"]
+    at_login: true
+    restart: always'
+
+# services: with no core_api is a warning, not an error, like register:.
+D="$(mktemp -d "${WORK}/svc.XXXXXX")"
+mkdir -p "${D}/bin"; printf '#!/bin/sh\n' > "${D}/bin/build"; chmod +x "${D}/bin/build"
+printf 'version: 2\nservices:\n  - name: build\n    command: ["bin/build"]\n    at_login: true\n' > "${D}/workbench.yml"
+if "${VALIDATE}" "${D}/workbench.yml" >"${D}/log" 2>&1 && grep -q 'services: is ignored without core_api' "${D}/log"; then
+    ok "services: without core_api validates with a warning that it is ignored"
+else
+    fail "services: without core_api"; cat "${D}/log"
+fi
+
+# The validator and the engine's reader must see the same block: an entry the
+# awk reader can't follow is an error, not a silent no-op on every host.
+D="$(mktemp -d "${WORK}/svc.XXXXXX")"
+mkdir -p "${D}/bin"; printf '#!/bin/sh\n' > "${D}/bin/build"; chmod +x "${D}/bin/build"
+printf 'version: 2\ncore_api: ">=1.15 <2.0"\nservices:\n  - name: build\n    command: ["bin/build"]\n    at_login: true  # trailing comment is fine\n  - {name: odd, command: ["bin/build"], at_login: true}\n' > "${D}/workbench.yml"
+if "${VALIDATE}" "${D}/workbench.yml" >"${D}/log" 2>&1; then
+    fail "services: an entry in flow-map form was accepted though the engine's reader can't see it"
+elif grep -q 'workbench reads a different block than the YAML says' "${D}/log"; then
+    ok "services: an entry the engine's reader can't follow is an error"
+else
+    fail "services: flow-map entry was refused without the expected message"; cat "${D}/log"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
