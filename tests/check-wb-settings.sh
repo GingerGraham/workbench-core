@@ -28,6 +28,7 @@ fail() { check_no=$((check_no + 1)); echo "FAIL: [$check_no] $*"; FAILED=$((FAIL
 WORK="$(mktemp -d)"
 # If the suite dies while sourcing lib/loader.sh (whose errors go to a log),
 # show that log so the cause isn't lost.
+# shellcheck disable=SC2317,SC2329  # run by the EXIT trap (SC2317 on shellcheck < 0.11)
 cleanup() {
     local rc=$?
     if [[ "${rc}" -ne 0 && -s "${WORK}/loader-source.log" ]]; then
