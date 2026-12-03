@@ -188,6 +188,9 @@ YOUR CONFIG FILES
                                the module, what's waiting on you. Workbench
                                never removes or replaces a file it didn't
                                put there — 'wb help files' for the details.
+  settings [list | edit [<module>] | path [<module>]]
+                               Find and open your settings.sh, or a
+                               module's overrides file, in your editor.
 
 ADVANCED / INTERNAL
   sync run-if-due              Used by the background timer; a no-op unless
@@ -456,6 +459,8 @@ _wb_scaffold_local_overrides() {
     cat > "${settings}" <<'EOF'
 #!/usr/bin/env bash
 # ~/.config/workbench/local/settings.sh — machine-local overrides.
+# 'wb settings edit' opens this file; 'wb settings' also lists the override
+# files your modules deployed for you to change.
 #
 # Sourced twice by lib/loader.sh: once early (before the loader tiers, so
 # flags set here gate their behaviour) and again at the very end (so it
@@ -3728,6 +3733,287 @@ _wb_cmd_files() {
     esac
 }
 
+# ── wb settings (docs/decisions-log.md D141) ──────────────────────────────────
+# Finds and opens the user's own settings file, settings.sh (D22), and the
+# override files modules deploy for the user to change, overrides/<module>.sh
+# (D48), so nobody has to remember where they live. Never creates a module
+# override file: core doesn't make files on a module's behalf (D48), and a
+# user-made one would stop that module's overrides_src from deploying.
+
+_wb_settings_local_dir() {
+    printf '%s/workbench/local\n' "${XDG_CONFIG_HOME:-${HOME}/.config}"
+}
+
+# _wb_settings_files — one path per line: settings.sh first, whether or not
+# it exists, then each overrides/*.sh in glob order (the order the loader
+# reads them). The list's numbers and the picker both come from this, so
+# they can't disagree. An unmatched glob stays literal and fails -f, so no
+# nullglob toggling is needed.
+_wb_settings_files() {
+    local dir f
+    dir="$(_wb_settings_local_dir)"
+    printf '%s\n' "${dir}/settings.sh"
+    for f in "${dir}"/overrides/*.sh; do
+        [[ -f "${f}" ]] || continue
+        printf '%s\n' "${f}"
+    done
+}
+
+# _wb_settings_syntax_note <file> — prints a suffix when the file fails the
+# loader's bash -n check, nothing otherwise. A broken file is the first
+# thing to look for when a setting doesn't take.
+_wb_settings_syntax_note() {
+    local file="$1"
+    bash -n "${file}" 2>/dev/null && return 0
+    case "${file}" in
+        */local/settings.sh) printf '  — syntax error, reported in every new shell' ;;
+        *)                   printf '  — syntax error, workbench skips it' ;;
+    esac
+}
+
+_wb_settings_print_list() {
+    local file shown n=0
+    while IFS= read -r file; do
+        n=$((n + 1))
+        shown="$(_wb_files_display_path "${file}")"
+        if [[ "${n}" -eq 1 ]]; then
+            echo "Your settings — read before modules load and again at the end, so they win:"
+            if [[ -f "${file}" ]]; then
+                printf '  %d) %s%s\n' "${n}" "${shown}" "$(_wb_settings_syntax_note "${file}")"
+            else
+                printf '  %d) %s  (not there yet — editing it creates it)\n' "${n}" "${shown}"
+            fi
+            echo
+            echo "Module overrides — deployed once by a module for you to change; your settings win over them:"
+            continue
+        fi
+        printf '  %d) %-12s %s%s\n' "${n}" "$(basename "${file}" .sh)" "${shown}" "$(_wb_settings_syntax_note "${file}")"
+    done < <(_wb_settings_files)
+    if [[ "${n}" -eq 1 ]]; then
+        echo "  none — none of your modules ships an overrides file"
+    fi
+}
+
+# _wb_settings_editor — VISUAL, then EDITOR, then the first of nano, vim and
+# vi on PATH. Returns 1 when there is none. Same order as
+# workbench-containers' stack-edit.
+_wb_settings_editor() {
+    local e
+    if [[ -n "${VISUAL:-}" ]]; then
+        printf '%s\n' "${VISUAL}"
+        return 0
+    fi
+    if [[ -n "${EDITOR:-}" ]]; then
+        printf '%s\n' "${EDITOR}"
+        return 0
+    fi
+    for e in nano vim vi; do
+        if command -v "${e}" >/dev/null 2>&1; then
+            printf '%s\n' "${e}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# _wb_settings_run_editor <editor> <file> — the editor setting is split into
+# words by sh, so EDITOR="code --wait" works; the file is passed as "$1" and
+# never re-parsed.
+_wb_settings_run_editor() {
+    # shellcheck disable=SC2016  # $1 is for the inner sh
+    command sh -c "$1"' "$1"' sh "$2"
+}
+
+# _wb_settings_pick_read <prompt> — prints one answer read from the
+# terminal. Returns 1 at end of input. A separate function so tests can
+# replace it (CI has no /dev/tty).
+_wb_settings_pick_read() {
+    local answer
+    printf '%s' "$1" >/dev/tty
+    if ! IFS= read -r answer </dev/tty; then
+        echo >/dev/tty
+        return 1
+    fi
+    printf '%s\n' "${answer}"
+}
+
+# _wb_settings_again — asks whether to reopen a file that failed bash -n.
+# Default yes. Replaceable in tests, like _wb_settings_pick_read.
+_wb_settings_again() {
+    local answer
+    answer="$(_wb_settings_pick_read 'Edit again? [Y/n]: ')" || return 1
+    case "${answer}" in
+        n|N|no|NO) return 1 ;;
+    esac
+    return 0
+}
+
+# _wb_settings_resolve <label> [<module>] — prints settings.sh's path with no
+# module (whether or not it exists yet), otherwise overrides/<module>.sh,
+# which must exist. A trailing .sh is accepted and dropped.
+_wb_settings_resolve() {
+    local label="$1" name="${2:-}" dir
+    dir="$(_wb_settings_local_dir)"
+    name="${name%.sh}"
+    if [[ -z "${name}" ]]; then
+        printf '%s\n' "${dir}/settings.sh"
+        return 0
+    fi
+    case "${name}" in
+        .*|*/*)
+            log_error "${label}: '$2' isn't a module name — 'wb settings list' shows the files"
+            return 2
+            ;;
+    esac
+    if [[ ! -f "${dir}/overrides/${name}.sh" ]]; then
+        log_error "${label}: no overrides file for '${name}' — only modules that ship one have it. A setting any module reads can go in settings.sh: 'wb settings edit'"
+        return 1
+    fi
+    printf '%s\n' "${dir}/overrides/${name}.sh"
+}
+
+# _wb_settings_open <label> <file> — creates settings.sh from the default
+# template if that's the file and it's missing, opens the file in the user's
+# editor, then runs the loader's bash -n check. A broken override file is
+# skipped by the loader and a broken settings.sh errors in every new shell,
+# so a failed check offers another edit. 'before' stays the file as it was
+# when opened: reopening and undoing everything counts as "no changes".
+_wb_settings_open() {
+    local label="$1" file="$2" shown editor before after
+    shown="$(_wb_files_display_path "${file}")"
+    if ! _wb_have_tty; then
+        log_error "${label}: needs a terminal to open an editor — the file is ${shown}"
+        return 1
+    fi
+    if ! editor="$(_wb_settings_editor)"; then
+        log_error "${label}: no editor found — set EDITOR (for example EDITOR=nano), or open ${shown} yourself"
+        return 1
+    fi
+    if [[ ! -f "${file}" ]]; then
+        # Only settings.sh can get here missing. Same content 'wb install'
+        # writes; it never overwrites an existing file.
+        _wb_scaffold_local_overrides >/dev/null 2>&1
+        if [[ ! -f "${file}" ]]; then
+            log_error "${label}: couldn't create ${shown}"
+            return 1
+        fi
+        log_info "${label}: created ${shown}"
+    fi
+    before="$(cksum < "${file}")"
+    while :; do
+        _wb_settings_run_editor "${editor}" "${file}"
+        after="$(cksum < "${file}")"
+        if [[ "${after}" == "${before}" ]]; then
+            log_info "${label}: no changes to ${shown}"
+            return 0
+        fi
+        # On failure bash -n prints the error itself, to stderr.
+        if bash -n "${file}"; then
+            break
+        fi
+        if ! _wb_settings_again; then
+            case "${file}" in
+                */local/settings.sh)
+                    log_warn "${label}: ${shown} has a syntax error — every new shell will report it until it's fixed"
+                    ;;
+                *)
+                    log_warn "${label}: ${shown} has a syntax error — workbench skips it until it's fixed"
+                    ;;
+            esac
+            return 1
+        fi
+    done
+    log_info "${label}: saved ${shown}"
+    return 0
+}
+
+# Bare 'wb settings': the list, then on a terminal a choice of which to edit.
+_wb_cmd_settings_choose() {
+    local count answer file
+    _wb_settings_print_list
+    _wb_have_tty || return 0
+    count="$(_wb_settings_files | wc -l | tr -d ' ')"
+    echo
+    answer="$(_wb_settings_pick_read "Edit which? [1-${count}, Enter to cancel]: ")" || return 0
+    case "${answer}" in
+        "")
+            return 0
+            ;;
+        *[!0123456789]*)
+            log_error "wb settings: '${answer}' isn't a number from the list"
+            return 2
+            ;;
+    esac
+    # 10#: '08' would otherwise be read as a bad octal number.
+    answer=$((10#${answer}))
+    if [[ "${answer}" -lt 1 || "${answer}" -gt "${count}" ]]; then
+        log_error "wb settings: ${answer} isn't on the list (1-${count})"
+        return 2
+    fi
+    file="$(_wb_settings_files | sed -n "${answer}p")"
+    _wb_settings_open "wb settings" "${file}"
+}
+
+_wb_cmd_settings_edit() {
+    local file
+    case "${1:-}" in
+        -*)
+            log_error "wb settings edit: unknown option '$1' — see 'wb help settings'"
+            return 2
+            ;;
+    esac
+    if [[ $# -gt 1 ]]; then
+        log_error "wb settings edit: one file at a time ('$2')"
+        return 2
+    fi
+    file="$(_wb_settings_resolve "wb settings edit" "${1:-}")" || return $?
+    _wb_settings_open "wb settings edit" "${file}"
+}
+
+_wb_cmd_settings_path() {
+    local file
+    case "${1:-}" in
+        -*)
+            log_error "wb settings path: unknown option '$1' — see 'wb help settings'"
+            return 2
+            ;;
+    esac
+    if [[ $# -gt 1 ]]; then
+        log_error "wb settings path: one file at a time ('$2')"
+        return 2
+    fi
+    file="$(_wb_settings_resolve "wb settings path" "${1:-}")" || return $?
+    if [[ ! -f "${file}" ]]; then
+        log_error "wb settings path: $(_wb_files_display_path "${file}") doesn't exist yet — 'wb settings edit' creates it"
+        return 1
+    fi
+    printf '%s\n' "${file}"
+}
+
+_wb_cmd_settings() {
+    local sub="${1:-}"
+    [[ $# -gt 0 ]] && shift
+    # The bare form has its own "" arm, not a "list|"" label:
+    # lib/core/completion.sh reads these labels with a regex that stops at
+    # the quote, which would drop 'list' from completion.
+    case "${sub}" in
+        list)
+            if [[ $# -gt 0 ]]; then
+                log_error "wb settings list: takes no arguments — see 'wb help settings'"
+                return 2
+            fi
+            _wb_settings_print_list
+            ;;
+        edit) _wb_cmd_settings_edit "$@" ;;
+        path) _wb_cmd_settings_path "$@" ;;
+        "")   _wb_cmd_settings_choose ;;
+        *)
+            log_error "wb settings: usage: wb settings [list | edit [<module>] | path [<module>]] — see 'wb help settings'"
+            return 2
+            ;;
+    esac
+}
+
 # ── help / per-command detail ───────────────────────────────────────────────
 # Each function below is one command's detail page: syntax line, one
 # paragraph of description, flags/args, and — for the commands people
@@ -4423,6 +4709,40 @@ first. Without a terminal it refuses unless given --yes.
 EOF
 }
 
+_wb_help_settings() {
+    cat <<'EOF'
+Usage: wb settings
+       wb settings list
+       wb settings edit [<module>]
+       wb settings path [<module>]
+
+Finds and opens your own settings, so you don't have to remember where they
+are.
+
+  (none) Lists your settings file and every module overrides file, numbered,
+         then asks which one to edit. Without a terminal, only lists.
+  list   The same list, without asking.
+  edit   Opens ~/.config/workbench/local/settings.sh, creating it if it's
+         missing. With <module>, opens that module's overrides file.
+  path   Prints a file's full path, for scripts.
+
+settings.sh is read before modules load, so a switch there changes how they
+load, and again at the end, so a value there wins.
+
+A module overrides file (~/.config/workbench/local/overrides/<module>.sh) is
+the module's own defaults, deployed once for you to change. Only modules
+that ship one have it. settings.sh wins over it, and a setting any module
+reads can go in settings.sh instead.
+
+The editor is VISUAL, then EDITOR, then nano, vim or vi. After you save, the
+file is checked with bash -n and you can edit it again if the check fails.
+An editor that returns at once (code without --wait) makes the check run
+before you save.
+
+Editing reloads this shell afterwards; list and path only read.
+EOF
+}
+
 _wb_help_version() {
     cat <<'EOF'
 Usage: wb version
@@ -4499,6 +4819,7 @@ _wb_cmd_help() {
         tools)      _wb_help_tools ;;
         module)     _wb_help_module ;;
         files)      _wb_help_files ;;
+        settings)   _wb_help_settings ;;
         install)    _wb_help_install ;;
         apply)      _wb_help_apply ;;
         add)        _wb_help_add ;;
@@ -4556,6 +4877,7 @@ case "${_wb_cmd}" in
     tools)      _wb_cmd_tools "$@" ;;
     module)     _wb_cmd_module "$@" ;;
     files)      _wb_cmd_files "$@" ;;
+    settings)   _wb_cmd_settings "$@" ;;
     version)    _wb_cmd_version "$@" ;;
     completion) _wb_cmd_completion "$@" ;;
     __complete) _wb_cmd_complete "$@" ;;

@@ -46,7 +46,7 @@ _wb_completion_dispatch_commands() {
 # the same never-sourced, plain-text-introspection technique
 # _wb_completion_dispatch_commands already uses for the top-level dispatch
 # case, generalised to work on any of bin/wb's five sub-dispatchers
-# (_wb_cmd_tools/_wb_cmd_module/_wb_cmd_files/_wb_cmd_sync/_wb_cmd_scheduler/_wb_cmd_services) instead of
+# (_wb_cmd_tools/_wb_cmd_module/_wb_cmd_files/_wb_cmd_settings/_wb_cmd_sync/_wb_cmd_scheduler/_wb_cmd_services) instead of
 # hand-listing each one's sub-commands a second time.
 #
 # Scoped to the named function's own body first — bin/wb has five
@@ -206,6 +206,7 @@ _wb_cmd_complete() {
         tools)              workbench_tools_collect 2>/dev/null | cut -d'|' -f4 ;;
         layer-ids)          _wb_complete_layer_ids "${2:-}" ;;
         reset-targets)      _wb_complete_reset_targets "${2:-}" ;;
+        settings-files)     _wb_complete_settings_files ;;
         doc-topics)         _wb_require modules/info.sh; workbench_module_doc_topics "${2:-}" 2>/dev/null ;;
         *)                  return 1 ;;
     esac
@@ -228,6 +229,17 @@ _wb_complete_reset_targets() {
         [[ -n "${dest}" ]] && printf '%s\n' "${dest}"
     done < <(workbench_files_targets "${module}" 2>/dev/null)
     return 0
+}
+
+# _wb_complete_settings_files
+# 'wb settings edit|path <TAB>' (D141): the module names that have an
+# overrides file. An unmatched glob stays literal and fails -f.
+_wb_complete_settings_files() {
+    local f
+    for f in "${XDG_CONFIG_HOME:-${HOME}/.config}"/workbench/local/overrides/*.sh; do
+        [[ -f "${f}" ]] || continue
+        basename "${f}" .sh
+    done
 }
 
 # _wb_complete_layer_ids [<module>]
@@ -264,7 +276,7 @@ _wb_complete_layer_ids() {
 # keystroke instead (same principle as any dynamic bash completion that
 # shells out to its own binary for live state).
 _wb_completion_generate_bash() {
-    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs
+    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs settings_subs
     # paste -s (not `tr '\n' ' '`) so the joined list has no trailing
     # space — a trailing space would leave compgen -W an empty extra word.
     commands="$(_wb_completion_dispatch_commands | paste -sd' ' -)"
@@ -273,6 +285,7 @@ _wb_completion_generate_bash() {
     tools_subs="$(_wb_completion_subdispatch_commands _wb_cmd_tools | paste -sd' ' -)"
     module_subs="$(_wb_completion_subdispatch_commands _wb_cmd_module | paste -sd' ' -)"
     files_subs="$(_wb_completion_subdispatch_commands _wb_cmd_files | paste -sd' ' -)"
+    settings_subs="$(_wb_completion_subdispatch_commands _wb_cmd_settings | paste -sd' ' -)"
     scheduler_subs="$(_wb_completion_subdispatch_commands _wb_cmd_scheduler | paste -sd' ' -)"
     services_subs="$(_wb_completion_subdispatch_commands _wb_cmd_services | paste -sd' ' -)"
     local flag_case
@@ -360,6 +373,13 @@ ${flag_case}
                 COMPREPLY=( \$(compgen -W "\$(wb __complete reset-targets "\${COMP_WORDS[3]}" 2>/dev/null) all" -- "\${cur}") )
             fi
             ;;
+        settings)
+            if [[ \${COMP_CWORD} -eq 2 ]]; then
+                COMPREPLY=( \$(compgen -W "${settings_subs}" -- "\${cur}") )
+            elif [[ \${COMP_CWORD} -eq 3 && ( "\${COMP_WORDS[2]}" == "edit" || "\${COMP_WORDS[2]}" == "path" ) ]]; then
+                COMPREPLY=( \$(compgen -W "\$(wb __complete settings-files 2>/dev/null)" -- "\${cur}") )
+            fi
+            ;;
         scheduler)
             [[ \${COMP_CWORD} -eq 2 ]] && COMPREPLY=( \$(compgen -W "${scheduler_subs}" -- "\${cur}") )
             ;;
@@ -387,13 +407,14 @@ EOF
 # not a shared abstraction, since the completion primitives themselves
 # (COMPREPLY/compgen vs _describe/compadd) are irreducibly different.
 _wb_completion_generate_zsh() {
-    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs
+    local commands sync_subs load_subs tools_subs module_subs files_subs scheduler_subs services_subs settings_subs
     commands="$(_wb_completion_dispatch_commands | paste -sd' ' -)"
     sync_subs="$(_wb_completion_subdispatch_commands _wb_cmd_sync | paste -sd' ' -)"
     load_subs="$(_wb_completion_subdispatch_commands _wb_cmd_load | paste -sd' ' -)"
     tools_subs="$(_wb_completion_subdispatch_commands _wb_cmd_tools | paste -sd' ' -)"
     module_subs="$(_wb_completion_subdispatch_commands _wb_cmd_module | paste -sd' ' -)"
     files_subs="$(_wb_completion_subdispatch_commands _wb_cmd_files | paste -sd' ' -)"
+    settings_subs="$(_wb_completion_subdispatch_commands _wb_cmd_settings | paste -sd' ' -)"
     scheduler_subs="$(_wb_completion_subdispatch_commands _wb_cmd_scheduler | paste -sd' ' -)"
     services_subs="$(_wb_completion_subdispatch_commands _wb_cmd_services | paste -sd' ' -)"
     local flag_case
@@ -515,6 +536,16 @@ ${flag_case}
                 local -a _wb_targets
                 _wb_targets=(\${(f)"\$(wb __complete reset-targets "\${words[4]}" 2>/dev/null)"} all)
                 _describe 'file' _wb_targets
+            fi
+            ;;
+        settings)
+            if [[ \${CURRENT} -eq 3 ]]; then
+                local -a settings_subs; settings_subs=(${settings_subs})
+                _describe 'wb settings subcommand' settings_subs
+            elif [[ \${CURRENT} -eq 4 && ( "\${words[3]}" == "edit" || "\${words[3]}" == "path" ) ]]; then
+                local -a _wb_settings_mods
+                _wb_settings_mods=(\${(f)"\$(wb __complete settings-files 2>/dev/null)"})
+                _describe 'module' _wb_settings_mods
             fi
             ;;
         scheduler)

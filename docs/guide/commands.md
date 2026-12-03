@@ -7,7 +7,7 @@ In the examples, `<name>` is a module name as `wb status` shows it, such as `git
 - [Everyday use](#everyday-use): `status`, `update`, `functions`, `tools`
 - [Setting up a machine](#setting-up-a-machine): `install`, `apply`, `scheduler`, `uninstall`
 - [Managing modules](#managing-modules): `add`, `remove`, `revert`, `track`, `dev`, `sync`, `load`, `module`
-- [Your config files](#your-config-files): `files`
+- [Your config files](#your-config-files): `files`, `settings`
 - [Your shell](#your-shell): `reload`, `version`, `completion`, `help`
 
 ## Everyday use
@@ -315,6 +315,21 @@ wb files settle                      # put workbench's blocks back where they be
 A file can be named by its path (`~/.config/tmux/tmux.conf`), its filename (`tmux.conf`), or, for a block in your own config, the tool's name (`gitconfig`, `ssh_config`, `tmux.conf`, `vimrc`).
 
 Anything that writes shows a preview, says where backups go, and asks first.
+
+### `wb settings`
+
+Finds and opens your own settings, so you don't have to remember where they are. With no subcommand, it lists your settings file and the override files your modules deployed, numbered, and asks which one to edit.
+
+```sh
+wb settings              # list them and pick one to edit
+wb settings edit         # open settings.sh
+wb settings edit shell   # open the shell module's overrides file
+wb settings path         # print settings.sh's path, for scripts
+```
+
+`settings.sh` is read before modules load and again at the end, so what you set there wins. A module's overrides file holds that module's defaults, deployed once for you to change. Only modules that ship one have it, and `settings.sh` wins over it.
+
+The editor is `VISUAL`, then `EDITOR`, then `nano`, `vim` or `vi`. After you save, workbench checks the file for syntax errors and offers to open it again if it finds one.
 
 ## Your shell
 
