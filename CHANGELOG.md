@@ -4,6 +4,15 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`wb settings` finds and opens your settings.** It lists
+  `~/.config/workbench/local/settings.sh` and the override files your modules
+  deployed for you to change, numbered, and asks which to edit. `wb settings edit`
+  opens `settings.sh` (creating it if it's missing), and `wb settings edit <module>`
+  opens that module's overrides file. Each is checked for syntax errors after you
+  save. `wb settings path` prints a file's path for scripts.
+
 ## [2.36.0] - 2026-11-30
 
 ### Added

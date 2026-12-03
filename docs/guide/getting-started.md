@@ -168,7 +168,7 @@ Your file replaces the bundles workbench ships, rather than adding to them. Copy
 
 ## Your own settings, functions and aliases
 
-`~/.config/workbench/local/settings.sh` holds your settings. It's read before anything else loads, and again at the end, so what you set there wins. It starts with these settings commented out:
+`~/.config/workbench/local/settings.sh` holds your settings. `wb settings edit` opens it in your editor, and `wb settings` also lists the override files your modules deployed for you to change. It's read before anything else loads, and again at the end, so what you set there wins. It starts with these settings commented out:
 
 | Setting | What it does |
 |---|---|

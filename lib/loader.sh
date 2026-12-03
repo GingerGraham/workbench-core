@@ -917,6 +917,14 @@ wb() {
                 status|diff) _wb_should_reload=false ;;
             esac
             ;;
+        # 'wb settings list' and 'wb settings path' only read (D141). A bare
+        # 'wb settings' can open an editor, and 'edit' does, so they reload;
+        # when nothing changed the reload is harmless.
+        settings)
+            case "${2:-}" in
+                list|path|-h|--help) _wb_should_reload=false ;;
+            esac
+            ;;
     esac
 
     # The real binary can't see that this function will reload the shell
