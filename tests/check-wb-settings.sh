@@ -26,7 +26,17 @@ ok()   { check_no=$((check_no + 1)); echo "OK:   [$check_no] $*"; }
 fail() { check_no=$((check_no + 1)); echo "FAIL: [$check_no] $*"; FAILED=$((FAILED + 1)); }
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "${WORK}"' EXIT
+# If the suite dies while sourcing lib/loader.sh (whose errors go to a log),
+# show that log so the cause isn't lost.
+cleanup() {
+    local rc=$?
+    if [[ "${rc}" -ne 0 && -s "${WORK}/loader-source.log" ]]; then
+        echo "--- lib/loader.sh source log ---"
+        cat "${WORK}/loader-source.log"
+    fi
+    rm -rf "${WORK}"
+}
+trap cleanup EXIT
 
 export HOME="${WORK}/home"
 export XDG_CONFIG_HOME="${WORK}/config"
@@ -496,6 +506,13 @@ REGISTERED=true
 SYNC_ENABLED=true
 EOF
 _wb_link_cli_bin >/dev/null 2>&1
+
+# Start the loader from a host with no local/ directory, as
+# tests/check-wb-module-info-no-reload.sh does. This suite runs under
+# 'set -u', and the loader's local/*.sh pass expands an empty file list with
+# "${files[@]}"; bash 3.2 (macOS) treats that as an unbound variable and ends
+# the whole script. Shells that load workbench don't run with -u.
+rm -rf "${LOCAL_DIR}"
 
 # shellcheck disable=SC1090
 source "${REPO_ROOT}/lib/loader.sh" >"${WORK}/loader-source.log" 2>&1
