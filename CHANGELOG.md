@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-12-03
+
 ### Added
 
 - **`wb settings` finds and opens your settings.** It lists
