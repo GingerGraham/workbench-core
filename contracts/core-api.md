@@ -68,7 +68,11 @@ once core's own `core`-tier registration is sourced:
   (0 is the command). The provider prints one candidate per line,
   optionally `candidate<TAB>description` (zsh shows the description, bash
   the candidate only), or the single line `@files` to hand the word to the
-  shell's own file-name completion. It runs on every TAB, so it must be
+  shell's own file-name completion. The words arrive unquoted, as the command
+  would receive them (`Acme Corp`, not `Acme\ Corp` or `"Acme C`), and a
+  candidate is printed as plain text: core escapes a space or other special
+  character when it inserts the candidate in bash, and zsh does so itself.
+  It runs on every TAB, so it must be
   fast and print nothing on stderr. Command names are letters, digits, `-`
   and `_`; any other name returns 2 and nothing is registered. In zsh,
   registrations survive a later `compinit`: a precmd hook restores them.

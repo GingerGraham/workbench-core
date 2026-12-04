@@ -4,6 +4,17 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tab completion of names with spaces works in bash, and after them in zsh.**
+  Completing a module command's argument that has a space in it, such as the
+  Context `Acme Corp` in `open-workspace`, inserted `Acme Corp` as two words
+  in bash, and a word typed as `Acme\ Corp` or `"Acme C` reached the module
+  unmatched, in bash and zsh, so the next word was never narrowed to it. Bash
+  now inserts `Acme\ Corp` (or `Acme Corp` inside quotes), and both shells give
+  the module the words as the command would receive them. A candidate
+  containing an apostrophe no longer empties the whole list in bash.
+
 ### Changed
 
 - **The module authoring guide's example of a hand-written availability check

@@ -232,38 +232,139 @@ _wb_complete_provider() {
     printf '%s\n' "${rest%% *}"
 }
 
+# _wb_complete_unquote <word> — the word as the command will receive it.
+# Completion hands over the words as typed: Acme\ Corp, "Acme Corp" or an
+# unfinished 'Acme C. The result is left in _WB_COMPLETE_WORD, not printed:
+# this runs for every word on every TAB, and a subshell each time is slow.
+# Handles a word that is backslash-escaped, or wrapped in one pair of quotes
+# (the closing quote may be missing while it is being typed).
+_wb_complete_unquote() {
+    local rest="$1" out="" quote="" next
+    case "${rest}" in
+        \"*) quote='"'; rest="${rest#?}" ;;
+        \'*) quote="'"; rest="${rest#?}" ;;
+    esac
+    case "${quote}" in
+        "'")
+            # Nothing is special inside single quotes except the closing one.
+            case "${rest}" in
+                *\') rest="${rest%?}" ;;
+            esac
+            ;;
+        *)
+            if [ -n "${quote}" ]; then
+                case "${rest}" in
+                    *\\\") ;;
+                    *\") rest="${rest%?}" ;;
+                esac
+            fi
+            while [[ "${rest}" == *\\* ]]; do
+                out="${out}${rest%%\\*}"
+                rest="${rest#*\\}"
+                next="${rest:0:1}"
+                # Inside double quotes a backslash only escapes " \ $ and `.
+                case "${next}" in
+                    '"'|\\|'$'|'`') ;;
+                    *) [ -z "${quote}" ] || out="${out}\\" ;;
+                esac
+                out="${out}${next}"
+                rest="${rest:1}"
+            done
+            ;;
+    esac
+    _WB_COMPLETE_WORD="${out}${rest}"
+}
+
+# _wb_complete_bash_escape <value> <quote> — <value> as bash must insert it.
+# <quote> is the quote character the word being completed starts with (or
+# empty). Inside quotes, only the characters that the quote still treats as
+# special are escaped; outside, printf %q escapes a space or anything else
+# the shell would split or expand. The result is left in _WB_COMPLETE_WORD.
+_wb_complete_bash_escape() {
+    local rest="$1" out="" ch
+    case "$2" in
+        "'")
+            while [ -n "${rest}" ]; do
+                ch="${rest:0:1}"
+                rest="${rest:1}"
+                case "${ch}" in
+                    "'") out="${out}'\\''" ;;
+                    *) out="${out}${ch}" ;;
+                esac
+            done
+            _WB_COMPLETE_WORD="${out}"
+            ;;
+        '"')
+            while [ -n "${rest}" ]; do
+                ch="${rest:0:1}"
+                rest="${rest:1}"
+                case "${ch}" in
+                    '"'|\\|'$'|'`') out="${out}\\${ch}" ;;
+                    *) out="${out}${ch}" ;;
+                esac
+            done
+            _WB_COMPLETE_WORD="${out}"
+            ;;
+        *)
+            printf -v _WB_COMPLETE_WORD '%q' "$1"
+            ;;
+    esac
+}
+
 # _wb_complete_bash <command> — bash's -F function for every registered
-# command.
+# command. The provider gets the words unquoted (Acme Corp, not Acme\ Corp),
+# and a candidate with a space in it comes back escaped to match what was
+# typed, so it is inserted as one word.
 _wb_complete_bash() {
-    local provider line cur values="" files=""
+    local provider line cur value quote="" files="" word
+    local -a words
     COMPREPLY=()
     provider="$(_wb_complete_provider "$1")" || return 0
-    cur="${COMP_WORDS[COMP_CWORD]}"
+    words=()
+    for word in "${COMP_WORDS[@]}"; do
+        _wb_complete_unquote "${word}"
+        words+=("${_WB_COMPLETE_WORD}")
+    done
+    cur="${words[COMP_CWORD]}"
+    case "${COMP_WORDS[COMP_CWORD]}" in
+        \"*) quote='"' ;;
+        \'*) quote="'" ;;
+    esac
     while IFS= read -r line; do
         case "${line}" in
             "") ;;
             @files) files=1 ;;
-            *) values="${values}${line%%$'\t'*}
-" ;;
+            *)
+                value="${line%%$'\t'*}"
+                case "${value}" in
+                    "${cur}"*)
+                        _wb_complete_bash_escape "${value}" "${quote}"
+                        COMPREPLY+=("${_WB_COMPLETE_WORD}")
+                        ;;
+                esac
+                ;;
         esac
-    done < <("${provider}" "${COMP_CWORD}" "${COMP_WORDS[@]}" 2>/dev/null)
+    done < <("${provider}" "${COMP_CWORD}" "${words[@]}" 2>/dev/null)
     # Nothing in COMPREPLY: complete -o default falls back to file names.
-    [ -n "${files}" ] && return 0
-    local IFS='
-'
-    # shellcheck disable=SC2207  # compgen's output, split on newlines only
-    COMPREPLY=( $(compgen -W "${values}" -- "${cur}") )
+    [ -n "${files}" ] && COMPREPLY=()
+    return 0
 }
 
 # _wb_complete_zsh — zsh's completion function for every registered
 # command.
 _wb_complete_zsh() {
-    local provider out line value desc files=""
-    local -a described
+    local provider out line value desc files="" word
+    local -a described plain
     described=()
+    plain=()
     # shellcheck disable=SC2154  # words and CURRENT are zsh's completion state
     provider="$(_wb_complete_provider "${words[1]}")" || return 1
-    out="$("${provider}" "$((CURRENT - 1))" "${words[@]}" 2>/dev/null)"
+    # words holds what was typed, backslashes and quotes included.
+    for word in "${words[@]}"; do
+        _wb_complete_unquote "${word}"
+        plain+=("${_WB_COMPLETE_WORD}")
+    done
+    out="$("${provider}" "$((CURRENT - 1))" "${plain[@]}" 2>/dev/null)"
     while IFS= read -r line; do
         case "${line}" in
             "") ;;
