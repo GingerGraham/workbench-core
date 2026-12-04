@@ -239,7 +239,7 @@ _wb_complete_provider() {
 # Handles a word that is backslash-escaped, or wrapped in one pair of quotes
 # (the closing quote may be missing while it is being typed).
 _wb_complete_unquote() {
-    local rest="$1" out="" quote="" next
+    local rest="$1" out="" quote="" next body count
     case "${rest}" in
         \"*) quote='"'; rest="${rest#?}" ;;
         \'*) quote="'"; rest="${rest#?}" ;;
@@ -253,9 +253,20 @@ _wb_complete_unquote() {
             ;;
         *)
             if [ -n "${quote}" ]; then
+                # A final " closes the word, unless an odd number of
+                # backslashes right before it make it an escaped quote.
                 case "${rest}" in
-                    *\\\") ;;
-                    *\") rest="${rest%?}" ;;
+                    *\")
+                        body="${rest%?}"
+                        count=0
+                        while [[ "${body}" == *\\ ]]; do
+                            body="${body%?}"
+                            count=$((count + 1))
+                        done
+                        if [ $((count % 2)) -eq 0 ]; then
+                            rest="${rest%?}"
+                        fi
+                        ;;
                 esac
             fi
             while [[ "${rest}" == *\\* ]]; do

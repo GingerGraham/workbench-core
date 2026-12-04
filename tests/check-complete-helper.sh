@@ -176,6 +176,9 @@ for sh in ${UNQUOTE_SHELLS}; do
     expect_eq "${sh}: unquote: single quotes" "$(unquoted "${sh}" "'Acme Corp'")" 'Acme Corp'
     expect_eq "${sh}: unquote: an unfinished single quote" "$(unquoted "${sh}" "'Acme C")" 'Acme C'
     expect_eq "${sh}: unquote: an escaped quote inside double quotes" "$(unquoted "${sh}" '"say \"hi\""')" 'say "hi"'
+    expect_eq "${sh}: unquote: an escaped backslash before the closing double quote" "$(unquoted "${sh}" '"a\\"')" "a\\"
+    expect_eq "${sh}: unquote: two escaped backslashes before the closing double quote" "$(unquoted "${sh}" '"a\\\\"')" "a\\\\"
+    expect_eq "${sh}: unquote: an escaped quote at the end of an unfinished double-quoted word" "$(unquoted "${sh}" '"a\"')" 'a"'
     expect_eq "${sh}: unquote: a backslash that escapes nothing inside double quotes stays" "$(unquoted "${sh}" '"a\b"')" 'a\b'
     expect_eq "${sh}: unquote: a backslash inside single quotes stays" "$(unquoted "${sh}" "'a\\b'")" 'a\b'
 done
