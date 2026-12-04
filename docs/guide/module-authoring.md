@@ -367,7 +367,7 @@ _wb_alias_availability --needs "yq v4 (mikefarah/yq)" --install yq \
 **Anything else**, such as an OR of several tools or a one-off check: write `_<name>-available` yourself.
 
 ```sh
-# shell/editors.sh
+# shell/workspaces.sh (workbench-devtools)
 _open-workspace-available() {
     command -v code &>/dev/null || command -v code-insiders &>/dev/null
 }
