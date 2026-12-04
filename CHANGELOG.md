@@ -4,6 +4,12 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The module authoring guide's example of a hand-written availability check
+  now points at `open-workspace` in workbench-devtools.** The function moved
+  there from workbench-shell. Nothing in core changed.
+
 ## [2.37.0] - 2026-12-03
 
 ### Added
