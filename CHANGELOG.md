@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The decisions log records how `open-workspace` lists and picks an editor.**
+  The change itself is in `workbench-devtools`: a bare `open-workspace` always
+  shows the list, every open says what it opened, and
+  `WORKBENCH_WORKSPACE_EDITOR` chooses the editor. Nothing in `workbench-core`
+  changed.
+
 ## [2.37.1] - 2026-12-05
 
 ### Fixed
