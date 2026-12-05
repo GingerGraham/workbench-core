@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.2] - 2026-12-05
+
 ### Added
 
 - **Dependabot's core-workflow PR can merge itself.** New reusable
