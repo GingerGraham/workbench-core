@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Dependabot's core-workflow PR can merge itself.** New reusable
+  `module-dependabot-automerge.yml` enables squash auto-merge on a module
+  repo's grouped `workbench-core` Dependabot PR for patch and minor core
+  releases, once required status checks pass. Module repos opt in with a
+  thin `dependabot-automerge.yml` caller. See `docs/decisions-log.md` D145.
+
 ### Changed
 
 - **The decisions log records how `open-workspace` lists and picks an editor.**
