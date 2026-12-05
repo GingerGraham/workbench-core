@@ -1,0 +1,97 @@
+name: Module Dependabot Auto-merge
+
+# Reusable workflow (docs/decisions-log.md D145) called by each module
+# repo's thin .github/workflows/dependabot-automerge.yml.
+#
+# Enables squash auto-merge on Dependabot's grouped workbench-core PR (D109)
+# and on nothing else. The merge itself still waits for the base branch's
+# required status checks; this workflow refuses to act if there are none.
+#
+# Uses GITHUB_TOKEN, not the release App token: Dependabot-triggered runs
+# cannot read Actions secrets. Consequence: the merge's push to main does not
+# trigger release.yml, which is fine for a chore(deps) commit (no release).
+on:
+  workflow_call: {}
+
+# Caller permissions required: contents: write, pull-requests: write
+# (gh pr merge --auto). Nothing else.
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    name: auto-merge workbench-core group
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+
+      - name: Decide whether this PR qualifies
+        id: decide
+        env:
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+        run: |
+          eligible="true"
+          reason=""
+
+          if [[ "${GROUP}" != "workbench-core" ]]; then
+            eligible="false"
+            reason="not the workbench-core group (group: '${GROUP:-none}')"
+          elif [[ -z "${NAMES}" ]]; then
+            eligible="false"
+            reason="no dependency names reported"
+          elif [[ "${UPDATE_TYPE}" == "version-update:semver-major" ]]; then
+            eligible="false"
+            reason="major workbench-core release; review by hand"
+          else
+            IFS=',' read -r -a names <<< "${NAMES}"
+            for name in "${names[@]}"; do
+              # dependency-names is ", "-separated; drop the leading space.
+              name="${name# }"
+              case "${name}" in
+                GingerGraham/workbench-core/*) ;;
+                *)
+                  eligible="false"
+                  reason="dependency outside workbench-core: ${name}"
+                  break
+                  ;;
+              esac
+            done
+          fi
+
+          if [[ "${eligible}" == "true" ]]; then
+            echo "Qualifies: ${NAMES} (${UPDATE_TYPE})"
+          else
+            echo "::notice::Auto-merge not enabled: ${reason}"
+          fi
+          echo "eligible=${eligible}" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse when the base branch has no required status checks
+        if: steps.decide.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          count="$(gh api "repos/${REPO}/rules/branches/${BASE_REF}" \
+            --jq '[.[] | select(.type == "required_status_checks")] | length')"
+          if [[ "${count}" -eq 0 ]]; then
+            echo "::error::${BASE_REF} has no required status checks; auto-merge would merge before CI. Add them to the ruleset first."
+            exit 1
+          fi
+
+      - name: Enable auto-merge (squash)
+        if: steps.decide.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "${PR_URL}"

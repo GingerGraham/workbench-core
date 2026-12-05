@@ -181,9 +181,17 @@ release tag — never `@main` (security review H3 tier 1;
 doesn't reach any module until the next core release cuts a new tag for
 those callers to update to. Dependabot proposes the bump automatically,
 as one PR per module repo: each module's `.github/dependabot.yml` groups
-every `GingerGraham/workbench-core/*` reference together, so the four
-workflow callers move to the new tag in a single merge
+every `GingerGraham/workbench-core/*` reference together, so the workflow
+callers move to the new tag in a single merge
 (`docs/decisions-log.md` D109).
+
+That PR merges itself. Each module's `dependabot-automerge.yml` calls
+`module-dependabot-automerge.yml`, which turns on squash auto-merge for the
+`workbench-core` group only, and only for patch and minor core releases.
+GitHub then merges once the required status checks pass. A major core
+release, or any other Dependabot PR, waits for a manual merge. The merge
+doesn't trigger the module's `release.yml`. A `chore(deps):` commit doesn't
+release anything anyway (`docs/decisions-log.md` D145).
 
 Changes under `.github/actions/**` or `.github/workflows/module-*.yml` —
 the files module CI actually consumes from a core release — therefore

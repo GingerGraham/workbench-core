@@ -31,6 +31,12 @@ Release automation (`.github/workflows/release.yml` /
 release pipeline, but bumps only your repo's overall version/tag — module
 repos have no per-file script version to bump individually.
 
+Dependabot's grouped core-workflow PR (D109) merges itself through a fifth
+thin caller, `.github/workflows/dependabot-automerge.yml`, which calls
+`module-dependabot-automerge.yml`. It acts only on the `workbench-core`
+group, never on a major core release, and only when `main`'s ruleset
+requires status checks. See `workbench-core`'s `docs/decisions-log.md` D145.
+
 Each module repo's own thin `release.yml` also carries a
 `workflow_dispatch` trigger (`bump_type`: patch/minor/major, optional
 `reason`), passed straight through to the reusable `module-release.yml`'s
