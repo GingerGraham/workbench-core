@@ -475,6 +475,7 @@ fi
 
 - Workbench calls your function as `<function> <index> <command> <word1> <word2> ...`. `<index>` is the position of the word being completed, and 0 is the command itself.
 - Print one candidate per line. Add a TAB and a description after a candidate, and zsh shows it; bash shows the candidate only.
+- The words you get are unquoted: if someone types `Acme\ Corp` or `"Acme C`, you get `Acme Corp` and `Acme C`. Print candidates as plain text, spaces included. Workbench escapes or quotes them when it inserts them.
 - Print the single line `@files` to hand the word to the shell's own file-name completion.
 - Your function runs on every TAB. Keep it fast: no network and no slow programs. Print nothing on stderr.
 - Command names are letters, digits, `-` and `_`. Any other name makes the call return 2, and nothing is registered.

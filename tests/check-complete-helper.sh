@@ -9,6 +9,9 @@
 # shellcheck disable=SC2016  # the script bodies run_in takes are single-quoted on purpose
 set -uo pipefail
 
+UNQUOTE_SHELLS="bash"
+command -v zsh >/dev/null 2>&1 && UNQUOTE_SHELLS="bash zsh"
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." >/dev/null 2>&1 && pwd)"
 FUNCTIONS_SH="${REPO_ROOT}/lib/core/functions.sh"
@@ -41,6 +44,14 @@ _q() { :; }
 _files_provider() { echo @files; }
 _colon_provider() { printf '%s\t%s\n' 'a:b' "has a colon"; }
 _record_provider() { printf '%s\n' "$*" > "${RECORD_FILE}"; }
+# Names with spaces and characters the shell treats as special, and a
+# provider that records each word it was given in brackets.
+_names_provider() {
+    if [ "$1" -eq 1 ]; then
+        printf '%s\n' "Acme Corp" "Acme" "it's mine" 'dollar$HOME' "Personal"
+    fi
+}
+_words_provider() { printf '%s:' "$1" > "${RECORD_FILE}"; printf '[%s]' "${@:2}" >> "${RECORD_FILE}"; }
 EOF
 
 # run_in <bash|zsh> <script> — runs the script in a clean shell that has
@@ -114,6 +125,64 @@ expect_eq "bash: an unregistered command returns 0 with COMPREPLY empty" \
     "$(run_in bash 'COMP_WORDS=(nope ""); COMP_CWORD=1; _wb_complete_bash nope; echo "rc=$? n=${#COMPREPLY[@]}"')" \
     "rc=0 n=0"
 
+# 7a. Names with spaces and quotes (docs/decisions-log.md D143). Completion
+#     hands over the words as typed (Acme\ Corp, "Acme C), so the provider
+#     gets them unquoted and a candidate comes back escaped to match.
+complete_names() {
+    run_in bash "workbench_complete _names_provider demo-new
+COMP_WORDS=(demo-new $1); COMP_CWORD=1; _wb_complete_bash demo-new
+printf '%s|' \"\${COMPREPLY[@]}\""
+}
+expect_eq "bash: a typed backslash-space is matched, and the candidate comes back escaped" \
+    "$(complete_names "'Acme\\ C'")" 'Acme\ Corp|'
+expect_eq "bash: a shared prefix offers every spaced candidate, escaped" \
+    "$(complete_names "'Acme'")" 'Acme\ Corp|Acme|'
+expect_eq "bash: inside double quotes the candidate keeps its space, unescaped" \
+    "$(complete_names "'\"Acme C'")" 'Acme Corp|'
+expect_eq "bash: inside single quotes an apostrophe becomes '\\''" \
+    "$(complete_names "\"'it\"")" "it'\\''s mine|"
+expect_eq "bash: inside double quotes a \$ is escaped" \
+    "$(complete_names "'\"doll'")" 'dollar\$HOME|'
+expect_eq "bash: outside quotes an apostrophe and a space are escaped" \
+    "$(complete_names "it")" "it\\'s\\ mine|"
+expect_eq "bash: outside quotes a \$ is escaped" \
+    "$(complete_names "doll")" 'dollar\$HOME|'
+expect_eq "bash: a plain candidate is not changed" \
+    "$(complete_names "Per")" 'Personal|'
+
+words_seen() {
+    run_in bash "workbench_complete _words_provider demo-new
+COMP_WORDS=(demo-new $1); COMP_CWORD=2; _wb_complete_bash demo-new >/dev/null
+cat \"\${RECORD_FILE}\""
+}
+expect_eq "bash: the provider gets a backslash-escaped word unquoted" \
+    "$(words_seen "'Acme\\ Corp' ''")" "2:[demo-new][Acme Corp][]"
+expect_eq "bash: the provider gets a double-quoted word unquoted" \
+    "$(words_seen "'\"Acme Corp\"' ''")" "2:[demo-new][Acme Corp][]"
+expect_eq "bash: the provider gets a single-quoted word unquoted" \
+    "$(words_seen "\"'Acme Corp'\" ''")" "2:[demo-new][Acme Corp][]"
+
+# _wb_complete_unquote is shared by the bash and zsh adapters.
+unquoted() {
+    run_in "$1" "_wb_complete_unquote $(printf '%q' "$2"); printf '%s' \"\${_WB_COMPLETE_WORD}\""
+}
+for sh in ${UNQUOTE_SHELLS}; do
+    expect_eq "${sh}: unquote: plain word unchanged" "$(unquoted "${sh}" 'Acme')" 'Acme'
+    expect_eq "${sh}: unquote: an empty word stays empty" "$(unquoted "${sh}" '')" ''
+    expect_eq "${sh}: unquote: backslash-space" "$(unquoted "${sh}" 'Acme\ Corp')" 'Acme Corp'
+    expect_eq "${sh}: unquote: an escaped backslash" "$(unquoted "${sh}" 'a\\b')" 'a\b'
+    expect_eq "${sh}: unquote: double quotes" "$(unquoted "${sh}" '"Acme Corp"')" 'Acme Corp'
+    expect_eq "${sh}: unquote: an unfinished double quote" "$(unquoted "${sh}" '"Acme C')" 'Acme C'
+    expect_eq "${sh}: unquote: single quotes" "$(unquoted "${sh}" "'Acme Corp'")" 'Acme Corp'
+    expect_eq "${sh}: unquote: an unfinished single quote" "$(unquoted "${sh}" "'Acme C")" 'Acme C'
+    expect_eq "${sh}: unquote: an escaped quote inside double quotes" "$(unquoted "${sh}" '"say \"hi\""')" 'say "hi"'
+    expect_eq "${sh}: unquote: an escaped backslash before the closing double quote" "$(unquoted "${sh}" '"a\\"')" "a\\"
+    expect_eq "${sh}: unquote: two escaped backslashes before the closing double quote" "$(unquoted "${sh}" '"a\\\\"')" "a\\\\"
+    expect_eq "${sh}: unquote: an escaped quote at the end of an unfinished double-quoted word" "$(unquoted "${sh}" '"a\"')" 'a"'
+    expect_eq "${sh}: unquote: a backslash that escapes nothing inside double quotes stays" "$(unquoted "${sh}" '"a\b"')" 'a\b'
+    expect_eq "${sh}: unquote: a backslash inside single quotes stays" "$(unquoted "${sh}" "'a\\b'")" 'a\b'
+done
+
 # ── zsh ───────────────────────────────────────────────────────────────────
 
 if ! command -v zsh >/dev/null 2>&1; then
@@ -164,6 +233,15 @@ workbench_complete _files_provider demo-new
 ${adapter_prelude}
 words=(demo-new '') CURRENT=2 _wb_complete_zsh")" \
         "files called"
+
+    # 9a. The adapter gives the provider the words unquoted (D143).
+    rm -f "${WORK}/record"
+    run_in zsh "autoload -Uz compinit && compinit -u
+workbench_complete _words_provider demo-new
+${adapter_prelude}
+words=(demo-new 'Acme\\ Corp' '') CURRENT=3 _wb_complete_zsh" >/dev/null
+    expect_eq "zsh: the provider gets a backslash-escaped word unquoted" \
+        "$(cat "${WORK}/record" 2>/dev/null)" "2:[demo-new][Acme Corp][]"
 
     # 10. compinit not loaded yet: workbench_complete loads it.
     expect_eq "zsh: without compinit loaded, workbench_complete loads it" \
