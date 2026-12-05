@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.1] - 2026-12-05
+
 ### Fixed
 
 - **Tab completion of names with spaces works in bash, and after them in zsh.**
