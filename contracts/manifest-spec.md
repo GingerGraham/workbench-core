@@ -6,7 +6,7 @@ this file.
 
 `.dotfiles-sync.yml`'s filename and `version: 1` semantics are permanent —
 this keeps existing `dotfiles`-era manifests working unmodified. It is no
-longer the *only* permanent name, though: `workbench.yml` / `workbench.yaml`
+longer the _only_ permanent name, though: `workbench.yml` / `workbench.yaml`
 / `wb.yml` / `wb.yaml`, `version: 2`, is a parallel, equally-supported
 spelling with the identical field set — see
 [Manifest filenames & discovery](#manifest-filenames--discovery) below and
@@ -20,25 +20,34 @@ wins** — both cite the relevant section here in their own error output.
 
 ## Table of contents
 
-- [Manifest filenames & discovery](#manifest-filenames--discovery)
-- [Quick start](#quick-start)
-- [Schema version 1 — unchanged fields](#schema-version-1--unchanged-fields)
-- [`core_api`](#core_api)
-- [`sync.enabled`](#syncenabled)
-- [`info`](#info)
-- [`overrides_src`](#overrides_src)
-- [`register:`](#register)
-  - [`register.shell[]`](#registershell)
-  - [`register.installers[]`](#registerinstallers)
-  - [`register.getters[]`](#registergetters)
-- [Field reference](#field-reference)
-- [`dest` validation](#dest-validation)
-- [Deploy modes, lifecycle and yield_to](#deploy-modes-lifecycle-and-yield_to)
-- [`layers`](#layers)
-- [`services`](#services)
-- [Hook contract](#hook-contract)
-- [The compatibility boundary — what would actually be breaking](#the-compatibility-boundary)
-- [Validating your manifest](#validating-your-manifest)
+- [The workbench-core manifest spec](#the-workbench-core-manifest-spec)
+  - [Table of contents](#table-of-contents)
+  - [Manifest filenames \& discovery](#manifest-filenames--discovery)
+  - [Quick start](#quick-start)
+  - [Schema version 1 — unchanged fields](#schema-version-1--unchanged-fields)
+  - [`core_api`](#core_api)
+  - [`sync.enabled`](#syncenabled)
+  - [`info`](#info)
+  - [`overrides_src`](#overrides_src)
+  - [`register:`](#register)
+    - [`register.shell[]`](#registershell)
+    - [`register.installers[]`](#registerinstallers)
+    - [`register.getters[]`](#registergetters)
+  - [Field reference](#field-reference)
+  - [`dest` validation](#dest-validation)
+  - [Deploy modes, lifecycle and yield\_to](#deploy-modes-lifecycle-and-yield_to)
+    - [`mode: copy` (default)](#mode-copy-default)
+    - [`mode: link`](#mode-link)
+    - [`mode: link_tree`](#mode-link_tree)
+    - [`yield_to`](#yield_to)
+  - [`layers`](#layers)
+    - [Adapters](#adapters)
+    - [`adopt`](#adopt)
+    - [Compatibility](#compatibility)
+  - [`services`](#services)
+  - [Hook contract](#hook-contract)
+  - [The compatibility boundary](#the-compatibility-boundary)
+  - [Validating your manifest](#validating-your-manifest)
 
 ## Manifest filenames & discovery
 
@@ -163,7 +172,7 @@ engine's reader and a YAML parser read differently.
 
 ```yaml
 sync:
-  enabled: true   # default
+  enabled: true # default
 ```
 
 The manifest-declared default for whether this module auto-syncs on the
@@ -239,15 +248,15 @@ driven module's `deploy[]` entries can never land in `~/.config/shell/`
 (that destination is on the `dest` denylist, for good reason — see below),
 which means a manifest-driven module could never get its shell functions
 somewhere the loader would actually find them. `register:` closes this gap
-by having the *engine* compute the destination, never the author.
+by having the _engine_ compute the destination, never the author.
 
 ### `register.shell[]`
 
 ```yaml
 register:
   shell:
-    - src: shell/aws.sh    # required, path relative to repo root
-      tier: tools          # optional, default "tools"
+    - src: shell/aws.sh # required, path relative to repo root
+      tier: tools # optional, default "tools"
 ```
 
 - `src` — validated exactly like `deploy[].src` (safe relative path, no
@@ -291,9 +300,9 @@ when two modules declare the same friendly name.
 ```yaml
 register:
   getters:
-    - name: aws                      # required
-      function: get-aws-functions    # required
-      label: "AWS config helpers"    # optional
+    - name: aws # required
+      function: get-aws-functions # required
+      label: "AWS config helpers" # optional
 ```
 
 Declares a domain getter so `wb functions` can enumerate it without a
@@ -314,37 +323,37 @@ forward-compatibility posture as the rest of this spec.
 
 ## Field reference
 
-| Field | Required | Default | Meaning |
-|---|---|---|---|
-| `version` | yes | — | Must be `1`. |
-| `branch` | no | `main` | Default `TRACK_REF` only — see tracking-spec.md. |
-| `deploy[].src` | yes, per entry | — | Path within repo, relative, no `..`. |
-| `deploy[].dest` | yes, per entry | — | Must start with `~/`, no `..`, not on the dest denylist. |
-| `deploy[].dest_macos` | no | — | Overrides `dest` on macOS only. Same validation as `dest`. |
-| `deploy[].mode` | no | `copy` | `copy` \| `link` \| `link_tree`. See "Deploy modes" below. |
-| `deploy[].force` | no | `false` | Legacy spelling of `lifecycle: generated` (copy mode). Contradicting `lifecycle` is a validation error. |
-| `deploy[].platforms` | no | (all) | List containing only `linux`/`macos`. |
-| `deploy[].lifecycle` | no | `managed` (`generated` if `force: true`) | `seed` \| `managed` \| `generated`. Copy mode only. |
-| `deploy[].yield_to` | no | — | Flow list of `~/` paths where the same tool also reads its config. Full dest validation applies. Any mode. |
-| `core_api` | no | — | Semver range this module targets. Absent = `register:` ignored. |
-| `sync.enabled` | no | `true` | Module-level default; machine state can override. |
-| `info.description` | no | — | Free text, shown by `wb module info`. No functional effect — read regardless of whether `core_api` is declared. |
-| `overrides_src` | no | — | Path to a file deployed once (never overwritten) to `~/.config/workbench/local/overrides/<module-name>.sh`. No `dest` — always engine-computed. |
-| `register.shell[].src` | yes, per entry | — | Validated like `deploy[].src`. |
-| `register.shell[].tier` | no | `tools` | Loader tier. |
-| `register.shell[].dest` | — | — | **Not permitted.** Engine-computed only. |
-| `register.installers[].src` | yes, per entry | — | Validated like `deploy[].src`. |
-| `register.getters[].name` | yes, per entry | — | Non-empty string. |
-| `register.getters[].function` | yes, per entry | — | Non-empty string. |
-| `register.getters[].label` | no | — | Free text. |
-| `hooks.post_deploy.command` | yes, if `hooks.post_deploy` given | — | Non-empty list (argv form). `[0]` must exist in the repo. |
-| `hooks.post_deploy.run_on` | no | `changed` | `changed` \| `always` \| `initial`. |
-| `hooks.post_deploy.timeout` | no | `300` | Positive integer, seconds. |
-| `services[].name` | yes, per entry | — | `^[a-z0-9]+(-[a-z0-9]+)*$`, unique. Core API 1.15. |
-| `services[].command` | yes, per entry | — | Flow list, non-empty. `[0]` an executable regular file in the repo; every element in `A-Z a-z 0-9 . _ / : = @ + -`. |
-| `services[].watch` | no | — | Flow list of `~/` paths in that character set. |
-| `services[].at_login` | no | `false` | `true` \| `false`. With no `watch`, must be `true`. |
-| `services[].platforms` | no | (both) | Flow list containing only `linux`/`macos`. |
+| Field                         | Required                          | Default                                  | Meaning                                                                                                                                         |
+| ----------------------------- | --------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`                     | yes                               | —                                        | Must be `1`.                                                                                                                                    |
+| `branch`                      | no                                | `main`                                   | Default `TRACK_REF` only — see tracking-spec.md.                                                                                                |
+| `deploy[].src`                | yes, per entry                    | —                                        | Path within repo, relative, no `..`.                                                                                                            |
+| `deploy[].dest`               | yes, per entry                    | —                                        | Must start with `~/`, no `..`, not on the dest denylist.                                                                                        |
+| `deploy[].dest_macos`         | no                                | —                                        | Overrides `dest` on macOS only. Same validation as `dest`.                                                                                      |
+| `deploy[].mode`               | no                                | `copy`                                   | `copy` \| `link` \| `link_tree`. See "Deploy modes" below.                                                                                      |
+| `deploy[].force`              | no                                | `false`                                  | Legacy spelling of `lifecycle: generated` (copy mode). Contradicting `lifecycle` is a validation error.                                         |
+| `deploy[].platforms`          | no                                | (all)                                    | List containing only `linux`/`macos`.                                                                                                           |
+| `deploy[].lifecycle`          | no                                | `managed` (`generated` if `force: true`) | `seed` \| `managed` \| `generated`. Copy mode only.                                                                                             |
+| `deploy[].yield_to`           | no                                | —                                        | Flow list of `~/` paths where the same tool also reads its config. Full dest validation applies. Any mode.                                      |
+| `core_api`                    | no                                | —                                        | Semver range this module targets. Absent = `register:` ignored.                                                                                 |
+| `sync.enabled`                | no                                | `true`                                   | Module-level default; machine state can override.                                                                                               |
+| `info.description`            | no                                | —                                        | Free text, shown by `wb module info`. No functional effect — read regardless of whether `core_api` is declared.                                 |
+| `overrides_src`               | no                                | —                                        | Path to a file deployed once (never overwritten) to `~/.config/workbench/local/overrides/<module-name>.sh`. No `dest` — always engine-computed. |
+| `register.shell[].src`        | yes, per entry                    | —                                        | Validated like `deploy[].src`.                                                                                                                  |
+| `register.shell[].tier`       | no                                | `tools`                                  | Loader tier.                                                                                                                                    |
+| `register.shell[].dest`       | —                                 | —                                        | **Not permitted.** Engine-computed only.                                                                                                        |
+| `register.installers[].src`   | yes, per entry                    | —                                        | Validated like `deploy[].src`.                                                                                                                  |
+| `register.getters[].name`     | yes, per entry                    | —                                        | Non-empty string.                                                                                                                               |
+| `register.getters[].function` | yes, per entry                    | —                                        | Non-empty string.                                                                                                                               |
+| `register.getters[].label`    | no                                | —                                        | Free text.                                                                                                                                      |
+| `hooks.post_deploy.command`   | yes, if `hooks.post_deploy` given | —                                        | Non-empty list (argv form). `[0]` must exist in the repo.                                                                                       |
+| `hooks.post_deploy.run_on`    | no                                | `changed`                                | `changed` \| `always` \| `initial`.                                                                                                             |
+| `hooks.post_deploy.timeout`   | no                                | `300`                                    | Positive integer, seconds.                                                                                                                      |
+| `services[].name`             | yes, per entry                    | —                                        | `^[a-z0-9]+(-[a-z0-9]+)*$`, unique. Core API 1.15.                                                                                              |
+| `services[].command`          | yes, per entry                    | —                                        | Flow list, non-empty. `[0]` an executable regular file in the repo; every element in `A-Z a-z 0-9 . _ / : = @ + -`.                             |
+| `services[].watch`            | no                                | —                                        | Flow list of `~/` paths in that character set.                                                                                                  |
+| `services[].at_login`         | no                                | `false`                                  | `true` \| `false`. With no `watch`, must be `true`.                                                                                             |
+| `services[].platforms`        | no                                | (both)                                   | Flow list containing only `linux`/`macos`.                                                                                                      |
 
 ## `dest` validation
 
@@ -392,11 +401,11 @@ A `deploy[]` entry says what a module provides. What happens on a given host is 
 
 The file (or every file under a directory `src`) is copied to `dest`. `lifecycle` says what kind of file it is:
 
-| `lifecycle` | Meaning | Default host behaviour |
-|---|---|---|
-| `managed` (default) | An opinionated default the user may adopt, edit, or replace. | Kept current while unedited. Once edited, never touched; the user is told when the default changes. |
-| `seed` | A starting point meant to be edited — a template, a knobs file. | Created once if absent, never updated. |
-| `generated` | Fully generated, no user content expected. | Always refreshed; an edited copy is backed up first. `force: true` means this. |
+| `lifecycle`         | Meaning                                                         | Default host behaviour                                                                              |
+| ------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `managed` (default) | An opinionated default the user may adopt, edit, or replace.    | Kept current while unedited. Once edited, never touched; the user is told when the default changes. |
+| `seed`              | A starting point meant to be edited — a template, a knobs file. | Created once if absent, never updated.                                                              |
+| `generated`         | Fully generated, no user content expected.                      | Always refreshed; an edited copy is backed up first. `force: true` means this.                      |
 
 ### `mode: link`
 
@@ -412,9 +421,11 @@ For both linked modes: a link is core's only while it points into that module's 
 
 The other places the same tool reads its config from:
 
-    - src: files/vimrc
-      dest: ~/.vimrc
-      yield_to: [~/.vim/vimrc, ~/.config/vim/vimrc]
+```yaml
+- src: files/vimrc
+  dest: ~/.vimrc
+  yield_to: [~/.vim/vimrc, ~/.config/vim/vimrc]
+```
 
 If any of them exists when `dest` doesn't, the user already has their own config and core leaves the entry alone. If the user later opts in to the module's version (`wb files use`), core moves those files aside — so the tool finds only one config — and `wb files restore` puts them back. Because core can move what's at these paths, each must pass the full dest validation above, denylist included.
 
@@ -426,29 +437,29 @@ A module's contribution to a config file the user already owns (docs/decisions-l
 
 ```yaml
 layers:
-  - tool: gitconfig              # required: gitconfig | ssh_config | tmux.conf | vimrc
-    src: files/gitconfig         # required: a file in this module
-    position: under              # optional: under (default) | over
-    adopt: [files/legacy/x]      # optional: legacy content core removes on first apply
+  - tool: gitconfig # required: gitconfig | ssh_config | tmux.conf | vimrc
+    src: files/gitconfig # required: a file in this module
+    position: under # optional: under (default) | over
+    adopt: [files/legacy/x] # optional: legacy content core removes on first apply
 ```
 
-| Field | Rules |
-|---|---|
-| `tool` | One of core's adapters (below). A module names an adapter; it never names a target path. |
-| `src` | Safe relative path; must exist in the repo as a regular file, not a symlink (D75). |
-| `position` | `under` (default) — the user's content wins. `over` — the block's content wins; only for content that records the user's *own* choices made through module functions (workbench-git's per-project identities), never module opinions. |
-| `adopt` | Flow-form list of files, each a safe relative path to a regular file. Lines an older version of the module wrote into the user's file from a hook; core removes them on the layer's first apply, after backing the whole target up. |
+| Field      | Rules                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tool`     | One of core's adapters (below). A module names an adapter; it never names a target path.                                                                                                                                              |
+| `src`      | Safe relative path; must exist in the repo as a regular file, not a symlink (D75).                                                                                                                                                    |
+| `position` | `under` (default) — the user's content wins. `over` — the block's content wins; only for content that records the user's _own_ choices made through module functions (workbench-git's per-project identities), never module opinions. |
+| `adopt`    | Flow-form list of files, each a safe relative path to a regular file. Lines an older version of the module wrote into the user's file from a hook; core removes them on the layer's first apply, after backing the whole target up.   |
 
 At most one entry per (`tool`, `position`). Valid in `version: 1` and `version: 2` manifests alike (D46); older cores ignore the key. Modules using it declare `core_api: ">=1.6 <2.0"`.
 
 ### Adapters
 
-| Adapter | Candidate targets, in the tool's load order | Target when none exists | `under` | `over` | Validated with |
-|---|---|---|---|---|---|
-| `gitconfig` | `~/.gitconfig` only | `~/.gitconfig` | top | bottom | `git config --file <target> --includes --list` |
-| `ssh_config` | `~/.ssh/config` only | `~/.ssh/config` (600, in a 700 `~/.ssh`) | bottom, after `Match all` | top | `ssh -F <target> -G workbench-validate.invalid` |
-| `tmux.conf` | `~/.tmux.conf`, `$XDG_CONFIG_HOME/tmux/tmux.conf`, `~/.config/tmux/tmux.conf` | `~/.config/tmux/tmux.conf` if `tmux -V` ≥ 3.1, else `~/.tmux.conf` | top | bottom | — |
-| `vimrc` | `~/.vimrc`, `~/.vim/vimrc`, `$XDG_CONFIG_HOME/vim/vimrc` (or `~/.config/vim/vimrc`) | `~/.vimrc` | top | bottom | — |
+| Adapter      | Candidate targets, in the tool's load order                                         | Target when none exists                                            | `under`                   | `over` | Validated with                                  |
+| ------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------- | ------ | ----------------------------------------------- |
+| `gitconfig`  | `~/.gitconfig` only                                                                 | `~/.gitconfig`                                                     | top                       | bottom | `git config --file <target> --includes --list`  |
+| `ssh_config` | `~/.ssh/config` only                                                                | `~/.ssh/config` (600, in a 700 `~/.ssh`)                           | bottom, after `Match all` | top    | `ssh -F <target> -G workbench-validate.invalid` |
+| `tmux.conf`  | `~/.tmux.conf`, `$XDG_CONFIG_HOME/tmux/tmux.conf`, `~/.config/tmux/tmux.conf`       | `~/.config/tmux/tmux.conf` if `tmux -V` ≥ 3.1, else `~/.tmux.conf` | top                       | bottom | —                                               |
+| `vimrc`      | `~/.vimrc`, `~/.vim/vimrc`, `$XDG_CONFIG_HOME/vim/vimrc` (or `~/.config/vim/vimrc`) | `~/.vimrc`                                                         | top                       | bottom | —                                               |
 
 The target is the first candidate that exists, and stays that file once core has recorded it. `gitconfig` never targets `~/.config/git/config`: when `~/.gitconfig` is absent, `git config --global` writes into the XDG file, so the user's own settings would land inside workbench's file. git, tmux and vim keep the last value they read, so `under` goes at the top; ssh keeps the first, so its `under` block goes at the bottom.
 
@@ -482,23 +493,23 @@ version: 2
 branch: main
 core_api: ">=1.15 <2.0"
 services:
-  - name: build                                # required
-    command: ["bin/awsconfd", "build", "--quiet"]  # required, argv form
-    watch: [~/.aws/config.d]                   # optional: run when this path changes
-    at_login: true                             # optional: run at login (default false)
-    platforms: [linux, macos]                  # optional (default: both)
+  - name: build # required
+    command: ["bin/awsconfd", "build", "--quiet"] # required, argv form
+    watch: [~/.aws/config.d] # optional: run when this path changes
+    at_login: true # optional: run at login (default false)
+    platforms: [linux, macos] # optional (default: both)
 ```
 
 Valid in `version: 1` and `version: 2` manifests alike (D46). Like `register:`, it is honoured only when the manifest declares `core_api`, and a module that uses it declares `core_api: ">=1.15 <2.0"`.
 
-| Field | Rule |
-|---|---|
-| `name` | Required. `^[a-z0-9]+(-[a-z0-9]+)*$`, unique within the manifest. No `--`, which keeps the `--` in a unit name unambiguous. |
-| `command` | Required. A flow list, non-empty. `command[0]` is a safe relative path (no leading `/`, no `..`) to a regular, executable file in the repo, not a symlink. Every element, and the module's own `current` path, uses only `A-Z a-z 0-9 . _ / : = @ + -`: nothing that needs quoting in a unit file or a plist. That excludes `%` and `$` (systemd specifiers and expansion), whitespace, quotes, `,`, `\|` and XML metacharacters. |
-| `watch` | A flow list of paths, each starting `~/`, in that character set, with no `..`, `.`, empty or trailing-`/` segment. Not checked against the deploy denylist: watching writes nothing. Core never creates a watched path. |
-| `at_login` | `true` or `false` (default `false`). |
-| `platforms` | A flow list containing only `linux` and `macos`. Default: both. |
-| (entry) | At least one of `watch` and `at_login: true`: a service with no trigger is an error. An unknown key is an **error** in `lib/manifest/validate.sh` and is ignored with a warning at sync time, so a module written for a later core still syncs on this one. |
+| Field       | Rule                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`      | Required. `^[a-z0-9]+(-[a-z0-9]+)*$`, unique within the manifest. No `--`, which keeps the `--` in a unit name unambiguous.                                                                                                                                                                                                                                                                                                       |
+| `command`   | Required. A flow list, non-empty. `command[0]` is a safe relative path (no leading `/`, no `..`) to a regular, executable file in the repo, not a symlink. Every element, and the module's own `current` path, uses only `A-Z a-z 0-9 . _ / : = @ + -`: nothing that needs quoting in a unit file or a plist. That excludes `%` and `$` (systemd specifiers and expansion), whitespace, quotes, `,`, `\|` and XML metacharacters. |
+| `watch`     | A flow list of paths, each starting `~/`, in that character set, with no `..`, `.`, empty or trailing-`/` segment. Not checked against the deploy denylist: watching writes nothing. Core never creates a watched path.                                                                                                                                                                                                           |
+| `at_login`  | `true` or `false` (default `false`).                                                                                                                                                                                                                                                                                                                                                                                              |
+| `platforms` | A flow list containing only `linux` and `macos`. Default: both.                                                                                                                                                                                                                                                                                                                                                                   |
+| (entry)     | At least one of `watch` and `at_login: true`: a service with no trigger is an error. An unknown key is an **error** in `lib/manifest/validate.sh` and is ignored with a warning at sync time, so a module written for a later core still syncs on this one.                                                                                                                                                                       |
 
 `command`, `watch` and `platforms` are read in flow form only, as `hooks.post_deploy.command` is. The validator compares what it reads (with `yq`) with what core's own reader reads, and fails if they differ.
 
