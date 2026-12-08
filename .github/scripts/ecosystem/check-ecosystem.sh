@@ -37,10 +37,9 @@ WB="${CORE_ROOT}/bin/wb"
 
 # `unresponsive` in 'wb tools list --status' is allowed only for these
 # friendly names. Each must also be an *accepted* row in the launch ledger
-# (reviews/launch-ledger-2026-10-26.md):
-#   bitwarden (workbench-security) — no reliable installed check across its
-#   four install paths; documented in that module's README.
-UNRESPONSIVE_ALLOWED="bitwarden"
+# (reviews/launch-ledger-2026-10-26.md). Empty since D148 gave bitwarden
+# (workbench-security) a predicate: every tool must now answer.
+UNRESPONSIVE_ALLOWED=""
 
 # The modules step 6 removes and re-adds: the ones that write into the
 # user's own config files (layers, whole files) as well as shell content.
