@@ -4,6 +4,13 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The ecosystem check no longer allows any tool to be `unresponsive`.**
+  `bitwarden` was the only exception, and `workbench-security` now ships
+  `installed-bitwarden` (D148). D147 records the `workbench-devtools` fix
+  that puts nvm's default Node on `PATH` before nvm loads.
+
 ## [2.37.2] - 2026-12-05
 
 ### Added
