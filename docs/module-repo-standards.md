@@ -50,6 +50,119 @@ module scaffolded from `workbench-template` should carry it from the
 start; check `workbench-template`'s own `release.yml` is current before
 assuming a fresh module already has it.
 
+## Module documentation
+
+Every module documents itself for the people using it, in a layout
+`wb module docs` can serve in the shell and GitHub can render
+(`docs/decisions-log.md` D132, D149). `workbench-template`'s `README.md`
+is snapshotted from the skeleton at the end of this section. The writing
+rules are in the canonical module [`CONTRIBUTING.md`](#contributingmd)
+under "Documentation".
+
+### Layout
+
+```text
+README.md                 landing page: what, why, install, quick start, concepts in brief, guide map
+docs/<topic>.md           one page per concept or task. Each one is a 'wb module docs <module> <topic>' topic
+docs/reference.md         every function, alias, installer, setting and file the module provides
+docs/upgrading.md         only if the module has migration notes from older versions
+docs/dev/*.md             design notes, internals, interfaces for other modules. Not a topic, not published
+```
+
+- Topic filenames: lowercase letters, digits and `-` only, starting with a letter or digit. Core ignores anything else.
+- `docs/dev/` is a subdirectory, so core never lists it as a topic (it only reads `docs/*.md`). It's the only place D-numbers, Core API names and design rationale may appear.
+- No `HELP.md`. `wb module docs <module>` shows the README, which is now the landing page.
+- `workbench-ai` is the exception: README only, no `docs/`. It has five installers and nothing else to explain.
+
+### README (landing page)
+
+Sections, in this order. Target 150 lines or fewer. Put depth in `docs/`, not here.
+
+1. `# workbench-<name>`, then one paragraph saying what the module is for, in the reader's terms.
+2. `## Why use it`: 3–6 bullets, each naming a problem the module solves.
+3. `## Install`: `wb add <name>`. Say it needs only workbench-core, which bundles include it, and link to the core guide's [Getting started](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/getting-started.md).
+4. `## Quick start`: the shortest path to something useful, as commands with one-line comments.
+5. `## What it does`: one `###` per concept, 2–5 sentences each, ending with a link to its page.
+6. `## Guides`: a table with columns `Page`, `Read it when`, `In the shell` (`wb module docs <name> <topic>`).
+7. `## Works with`: the other modules this one pairs with, and what each pairing gives you. Absolute links.
+8. `## Requirements`.
+9. `## Working on this module`: links to `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `docs/dev/` if it exists.
+
+The README is also printed in a terminal by `wb module docs`, so: no HTML, no badges, no images, and no tables wider than about 100 columns where you can avoid it.
+
+### Concept pages (`docs/<topic>.md`)
+
+Use the parts that apply, in this order:
+
+1. Title, then one sentence on what the page covers.
+2. **The problem.** Why you'd want this, in a concrete situation. ("You work for two clients from one laptop and commit to both from the same GitHub account…")
+3. **How it works.** The mechanism at user level: what file gets written, what the tool reads, in what order. Define each term the first time it appears, in one sentence (`includeIf`, subkey, `sec#`, TOFU, PCR, `IdentityAgent`). Text trees and short config excerpts are fine.
+4. **Walkthrough.** Real commands, in order, with the output or check that shows each step worked.
+5. **Commands.** Every command in this area: arguments, options and examples. Each command is documented in full here, once. `reference.md` gives it one line and links here.
+6. **Files and undoing it.** What's created or changed, what's yours to edit, and how to opt out or reverse it.
+7. **Related.** Links to the pages in this module and others that someone on this page will likely need next.
+
+### `docs/reference.md`
+
+Every module except ai has one. Sections:
+
+- **Functions**: grouped as in the concept pages. One line each, with the usage line and a link to where it's explained.
+- **Aliases**: every alias, with what it runs and when it's defined (platform, or the tool that must be installed). Build the list from every `workbench_alias_define` call in `shell/`, and conditional `alias` lines. For systematic sets, such as iac's `tf*`/`otf*`/`hctf*`/`tg*`, use one table: suffix by prefix.
+- **Installers**: name, what it installs, how it's verified, and a link to where the details live. Keep every verification statement the current README makes. You can move them, but don't drop or soften any.
+- **Settings**: every variable the module reads with a default that a user may set (`${VAR:-…}` in `shell/`, plus installer environment variables). Columns: name, default, effect, where to set it (`settings.sh` or `overrides/<module>.sh`).
+- **Files**: everything the module creates or changes on disk, who owns it, and whether updates touch it. This replaces the README "File ownership" tables, rewritten in user terms.
+
+### README skeleton
+
+`workbench-template`'s `README.md` carries this above its "Using this
+template" divider.
+
+````markdown
+# workbench-__MODULE_SHORT__
+
+<!-- TODO: one paragraph — what this module is for, in the reader's terms. -->
+
+## Why use it
+
+<!-- TODO: 3–6 bullets, each a problem this module solves. -->
+
+## Install
+
+Needs [workbench-core](https://github.com/GingerGraham/workbench-core) only.
+
+```sh
+wb add __MODULE_SHORT__
+```
+
+New to workbench? Start with [Getting started](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/getting-started.md).
+
+## Quick start
+
+<!-- TODO: the shortest useful path, as commands with one-line comments. -->
+
+## What it does
+
+<!-- TODO: one ### per concept, 2–5 sentences, ending with a link to its docs/ page. -->
+
+## Guides
+
+| Page | Read it when | In the shell |
+|---|---|---|
+| [Reference](docs/reference.md) | You want every command, alias, installer and setting. | `wb module docs __MODULE_SHORT__ reference` |
+
+## Works with
+
+<!-- TODO: other modules this one pairs with, and what the pairing gives you. Absolute links. -->
+
+## Requirements
+
+<!-- TODO -->
+
+## Working on this module
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
+````
+
 ## Agent instructions for module repos
 
 Every `workbench-*` module repo carries the same four agent-instruction
@@ -137,6 +250,12 @@ than silently reinterpreting one of these away:
   `release.yml` refuses to cut a release with an empty one.
 - **No Windows/PowerShell support** — out of scope by design, same as
   `workbench-core`.
+- `README.md` and `docs/*.md` are user documentation, readable in the
+  shell through `wb module docs` and published outside GitHub. Follow
+  `CONTRIBUTING.md` "Documentation": no decision numbers, Core API names
+  or design history in them (those go in `docs/dev/`), links out of the
+  repo are absolute, and a change to a function, alias, installer or
+  setting updates `docs/reference.md` in the same change.
 ````
 
 ### `CLAUDE.md` (repo root) — identical to core's, no module-specific content at all
@@ -210,6 +329,12 @@ than silently reinterpreting one of these away:
   `release.yml` refuses to cut a release with an empty one.
 - **No Windows/PowerShell support** — out of scope by design, same as
   `workbench-core`.
+- `README.md` and `docs/*.md` are user documentation, readable in the
+  shell through `wb module docs` and published outside GitHub. Follow
+  `CONTRIBUTING.md` "Documentation": no decision numbers, Core API names
+  or design history in them (those go in `docs/dev/`), links out of the
+  repo are absolute, and a change to a function, alias, installer or
+  setting updates `docs/reference.md` in the same change.
 ````
 
 ### `.claude/skills/conventional-commits/SKILL.md`
@@ -373,7 +498,9 @@ rollout — nine of the eleven module repos turned out not to have
       engine, `workbench-core`'s
       [`docs/decisions-log.md`](https://github.com/GingerGraham/workbench-core/blob/main/docs/decisions-log.md)
       has been checked for an existing decision.
-- [ ] `README.md` updated if behaviour changed.
+- [ ] `README.md` and `docs/` updated if behaviour changed, and
+      `docs/reference.md` if a function, alias, installer or setting
+      changed.
 
 ## How was this tested?
 
@@ -637,6 +764,53 @@ Add an entry to `CHANGELOG.md`'s `## [Unreleased]` section, under the
 under, in the same PR that makes the change. `release.yml` refuses to
 cut a release if a real version bump is pending but `[Unreleased]` is
 still empty.
+
+### Documentation
+
+`README.md` and `docs/*.md` are user documentation. `wb module docs`
+prints them in the shell and they're published outside GitHub. For the
+layout, see the
+[Module documentation](https://github.com/GingerGraham/workbench-core/blob/main/docs/module-repo-standards.md#module-documentation)
+section of `workbench-core`'s `docs/module-repo-standards.md`.
+
+These rules extend the "Documentation" section of `workbench-core`'s
+`CONTRIBUTING.md`:
+
+- **Write for someone using the module.** Explain why before how. Say what a command does for them, not how it's built.
+- **Plain, literal language.** Short sentences and short paragraphs. Address the reader as "you". British spelling, matching core.
+- **Nothing from design or history in `README.md` or `docs/*.md`.** That means:
+  - no D-numbers;
+  - no `ARCHITECTURE.md`, `decisions-log`, `contracts/` or "principle N";
+  - no Core API function or variable names (`workbench_alias_define`, `_wb_layers_settle`, `WORKBENCH_PROMPT_SET`);
+  - no manifest field names (`register:`, `overrides_src`, `layers:`, `deploy:`);
+  - no `workbench-precursor`, `dotfiles`, Ansible or `host_vars` history;
+  - no decision dates such as "2026-10 decision".
+
+  Replace a dated decision with a plain statement of what happens, for example "Nothing checks this script's contents. Its project publishes no signature or checksum." The material itself moves to `docs/dev/`, the only place D-numbers, Core API names and design rationale may appear.
+- **Safety statements survive the rewrite.** Keep their full meaning, with every condition attached:
+  - what runs as root;
+  - what is downloaded unverified;
+  - what a checksum does and doesn't prove;
+  - opt-ins such as `WORKBENCH_ALLOW_AUR` and `WORKBENCH_GIT_CONTEXT_EXPORT_TOKEN`, and why each is off by default;
+  - threat models (TPM2-only unlock, the multiplexing window, an exported token being readable by child processes);
+  - anything that is never touched or never deleted.
+
+  Cut words around them, never the statement.
+- **Behaviour comes from the code, not the old README.** Before writing about a function, read it. Where the README and the code disagree, write what the code does and flag the mismatch in the PR.
+- **Links:**
+  - Within a module, use relative links.
+  - To another module or to core, use absolute `https://github.com/GingerGraham/workbench-<x>/blob/main/...` URLs.
+  - To core, link to `docs/guide/` pages only, never `docs/architecture.md`, `docs/decisions-log.md` or `contracts/`.
+  - `docs/dev/` may link anywhere.
+- **Consistent example names in every module:**
+  - Contexts: `Personal` and `Acme`.
+  - Providers: `GitHub` and `AzureDevOps`.
+  - Emails: `you@example.com` and `you@acme.example`.
+  - Key IDs: obviously fake hex such as `0xABCD1234EF567890`.
+  - Projects base: `~/Projects`.
+- **Standalone wording:** "Needs workbench-core only." Never "meaningless standalone".
+
+A change that adds, removes or changes a function, alias, installer or setting updates `docs/reference.md` and the concept page for it in the same PR.
 
 ### Tests
 
