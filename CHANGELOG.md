@@ -4,8 +4,6 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
-## [2.37.3] - 2026-12-10
-
 ### Fixed
 
 - **Opening a shell no longer makes the distro offer to install tools that
@@ -17,6 +15,20 @@ All notable changes to `workbench-core` are documented here.
   back afterwards, so a typo at the prompt still gets the distro's offer.
   Modules should still check with `command -v` first, and module CI now
   fails when one doesn't (D151).
+
+### Changed
+
+- **Module CI and the ecosystem check fail when module code runs a tool
+  that isn't installed.** Every shell start, in bash and zsh, and every
+  getter, is checked against a log of missing commands, which stderr
+  checks can't see because the offending call usually discards its own
+  stderr. The module-authoring guide has a new "Never run a tool that may
+  be missing" section.
+
+## [2.37.3] - 2026-12-10
+
+### Fixed
+
 - **No startup-file warning for a distribution's unchanged default.** On a
   fresh Fedora host, `wb install` warned you to review a backup of
   `~/.bashrc` that held only Fedora's own default. A backup that is
@@ -35,12 +47,6 @@ All notable changes to `workbench-core` are documented here.
 
 ### Changed
 
-- **Module CI and the ecosystem check fail when module code runs a tool
-  that isn't installed.** Every shell start, in bash and zsh, and every
-  getter, is checked against a log of missing commands, which stderr
-  checks can't see because the offending call usually discards its own
-  stderr. The module-authoring guide has a new "Never run a tool that may
-  be missing" section.
 - **The ecosystem check no longer allows any tool to be `unresponsive`.**
   `bitwarden` was the only exception, and `workbench-security` now ships
   `installed-bitwarden` (D148). D147 records the `workbench-devtools` fix
