@@ -64,27 +64,9 @@ anything `wb` already knows.
 Install a bundle at bootstrap, or `wb add <name>` any module later. Each
 module works with only core installed.
 
-| Module | What it adds |
-|---|---|
-| [`git`](https://github.com/GingerGraham/workbench-git) | Git identity, multi-context project management, and CLI-wiring helpers |
-| [`gpg`](https://github.com/GingerGraham/workbench-gpg) | GPG day-to-day and key-lifecycle management |
-| [`ssh`](https://github.com/GingerGraham/workbench-ssh) | Hardened SSH client config, agent routing, and pinned forge host keys |
-| [`shell`](https://github.com/GingerGraham/workbench-shell) | Shell, editor and prompt layer: aliases, direnv, fzf, and the omp/starship/omz prompt engines |
-| [`cloud`](https://github.com/GingerGraham/workbench-cloud) | AWS/Azure/GCP CLI aliases and installers |
-| [`iac`](https://github.com/GingerGraham/workbench-iac) | Terraform/OpenTofu/Terragrunt/Ansible aliases and installers |
-| [`containers`](https://github.com/GingerGraham/workbench-containers) | Docker/Podman/Kubernetes aliases and installers |
-| [`security`](https://github.com/GingerGraham/workbench-security) | Security scanners, signing tooling, password manager CLIs/apps, and LUKS2+TPM2 disk encryption management |
-| [`ai`](https://github.com/GingerGraham/workbench-ai) | Installers for AI CLIs (Claude Code, GitHub Copilot CLI, Antigravity, Specify/spec-kit) |
-| [`desktop`](https://github.com/GingerGraham/workbench-desktop) | GUI desktop app installers and Flatpak |
-| [`devtools`](https://github.com/GingerGraham/workbench-devtools) | Go/Python/Node dev environment wiring, plus nvm/Edit/jq/uv/snapd installers |
-| [`distro`](https://github.com/GingerGraham/workbench-distro) | Distro updates, release upgrades and DNF tuning: `distro-update`, `distro-upgrade`, `dnf-update`, `apt-update`, and per-distribution release-upgrade commands |
-
-| Bundle | Modules |
-|---|---|
-| `workstation` | git, gpg, ssh, shell, distro |
-| `server` | git, ssh, shell, distro |
-| `minimal` | git, ssh |
-| `full` | every module above |
+The bundles are `workstation`, `server`, `minimal` and `full`. See
+[Modules and bundles](docs/guide/modules-and-bundles.md) for what each
+bundle contains and what each module adds.
 
 ## Quick start
 
@@ -95,7 +77,7 @@ Most new machines want a bundle: core plus a planned set of modules.
 curl -fsSL https://raw.githubusercontent.com/GingerGraham/workbench-core/main/bootstrap.sh | bash -s -- --bundle workstation
 ```
 
-Swap `workstation` for any bundle in the [table above](#modules-and-bundles).
+Swap `workstation` for any bundle in [Modules and bundles](#modules-and-bundles).
 `bash -s --` passes what follows it to the script instead of to `bash`.
 
 Core on its own, adding modules later with `wb add <name>...`:
@@ -181,6 +163,7 @@ Using workbench:
 | Document | For |
 |---|---|
 | [Getting started](docs/guide/getting-started.md) | Installing, adding modules, and your own settings. |
+| [Modules and bundles](docs/guide/modules-and-bundles.md) | Every module and bundle, and what each adds. |
 | [Command reference](docs/guide/commands.md) | Every `wb` command, with examples. |
 | [Your config files](docs/guide/config-files.md) | How modules treat config you already have, and how to change your mind. |
 | [Updating, pausing and removing modules](docs/guide/managing-modules.md) | Background updates, pinning and reverting versions, removing modules, uninstalling. |

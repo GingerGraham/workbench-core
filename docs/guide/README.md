@@ -5,6 +5,7 @@ These pages cover installing workbench and using it day to day.
 | Page | Read it when |
 |---|---|
 | [Getting started](getting-started.md) | You're installing workbench for the first time. |
+| [Modules and bundles](modules-and-bundles.md) | You want to see what modules and bundles exist before you choose. |
 | [Command reference](commands.md) | You want to know what a `wb` command does, with examples. |
 | [Your config files](config-files.md) | A module ships config for something you already configure, or a file is waiting on your decision. |
 | [Updating, pausing and removing modules](managing-modules.md) | You want to control when modules update, go back a version, or stop using one. |

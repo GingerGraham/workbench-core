@@ -30,7 +30,7 @@ Most people want a bundle: workbench plus a set of modules chosen to work togeth
 curl -fsSL https://raw.githubusercontent.com/GingerGraham/workbench-core/main/bootstrap.sh | bash -s -- --bundle workstation
 ```
 
-Swap `workstation` for any bundle in the [modules and bundles list](https://github.com/GingerGraham/workbench-core#modules-and-bundles). `bash -s --` passes the options after it to the installer, not to `bash`.
+Swap `workstation` for any bundle in the [modules and bundles list](modules-and-bundles.md). `bash -s --` passes the options after it to the installer, not to `bash`.
 
 To install workbench on its own and add modules later:
 
@@ -112,7 +112,7 @@ wb status
 
 ## Add modules
 
-Add modules from the [modules and bundles list](https://github.com/GingerGraham/workbench-core#modules-and-bundles) by name. You can add several at once:
+Add modules from the [modules and bundles list](modules-and-bundles.md) by name. You can add several at once:
 
 ```sh
 wb add cloud iac
