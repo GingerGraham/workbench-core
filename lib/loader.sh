@@ -710,7 +710,42 @@ unset WORKBENCH_PROMPT_SET WORKBENCH_PROMPT_ENGINE
 # workbench's own aliases as someone else's.
 WORKBENCH_ALIAS_CLASHES=""
 
+# ── Command-not-found guard (docs/decisions-log.md D151) ──────────────────
+# Module code that runs a missing tool at shell start would otherwise hand
+# control to the distro's command-not-found handler, and Fedora's
+# (PackageKit) asks on the terminal whether to install the tool, on every
+# shell start. While module code is sourced, both shells' handler names
+# point at a quiet one; the user's own, or the distro's, is put back
+# afterwards, so at the prompt it works as it always has. A miss is logged
+# at debug level, and appended to WORKBENCH_CNF_LOG when that is set (CI
+# only — module CI and the ecosystem test fail on any name in it).
+# declare -f works the same in bash 3.2 and zsh.
+# shellcheck disable=SC2329  # called from the handlers below, which the shell invokes
+_wb_loader_cnf_record() {
+    command -v log_debug &>/dev/null \
+        && log_debug "loader: '$1' is not installed, and module code ran it while the shell was starting (D151)"
+    [[ -n "${WORKBENCH_CNF_LOG:-}" ]] && printf '%s\n' "$1" >> "${WORKBENCH_CNF_LOG}"
+    return 0
+}
+
+_wb_loader_cnf_quiet() {
+    _wb_loader_cnf_saved_bash="$(declare -f command_not_found_handle 2>/dev/null)"
+    _wb_loader_cnf_saved_zsh="$(declare -f command_not_found_handler 2>/dev/null)"
+    # shellcheck disable=SC2329  # invoked by the shell itself on a missing command
+    command_not_found_handle()  { _wb_loader_cnf_record "$1"; return 127; }
+    # shellcheck disable=SC2329  # invoked by the shell itself on a missing command
+    command_not_found_handler() { _wb_loader_cnf_record "$1"; return 127; }
+}
+
+_wb_loader_cnf_restore() {
+    unset -f command_not_found_handle command_not_found_handler
+    [[ -n "${_wb_loader_cnf_saved_bash:-}" ]] && eval "${_wb_loader_cnf_saved_bash}"
+    [[ -n "${_wb_loader_cnf_saved_zsh:-}" ]] && eval "${_wb_loader_cnf_saved_zsh}"
+    unset _wb_loader_cnf_saved_bash _wb_loader_cnf_saved_zsh
+}
+
 if command -v workbench_list_loadable_modules &>/dev/null; then
+    _wb_loader_cnf_quiet
     # Keep in step with _WB_LOADER_TIERS above.
     for _wb_tier in env core tools platform distro lazy; do
         _wb_loader_source_tier "${_wb_tier}"
@@ -736,6 +771,7 @@ if command -v workbench_list_loadable_modules &>/dev/null; then
     }
     _wb_loader_define_getters
     unset -f _wb_loader_define_getters
+    _wb_loader_cnf_restore
 else
     log_warn "loader: lib/sync/state.sh not found — no modules were loaded (core itself may not be registered yet; run 'wb install')"
 fi
@@ -1145,7 +1181,9 @@ _wb_loader_alias_clash_report
 # `wb functions` by hand still gives you. --compact (D86) likewise folds
 # the "available once tooling is installed" block into one line.
 if [[ $- == *i* ]] && [[ "${WORKBENCH_SHOW_FUNCTIONS}" == "true" ]] && command -v get-functions &>/dev/null; then
+    _wb_loader_cnf_quiet
     get-functions --no-pager --no-aliases --compact
+    _wb_loader_cnf_restore
 fi
 
 # ── Prompt-hook record, for the next reload (D110) ────────────────────────
@@ -1167,6 +1205,7 @@ fi
 unset _WB_PROMPT_HOOKS_ADDED_NEW _wb_hook_var _wb_hook_start _wb_loader_items _wb_loader_us _wb_loader_rs
 unset -f _wb_loader_hook_vars _wb_loader_hook_form _wb_loader_hook_read _wb_loader_hook_snapshot \
     _wb_loader_hook_added _wb_loader_hook_remove \
-    _wb_loader_alias_clash_report _wb_loader_alias_clash_write
+    _wb_loader_alias_clash_report _wb_loader_alias_clash_write \
+    _wb_loader_cnf_record _wb_loader_cnf_quiet _wb_loader_cnf_restore
 
 unset _wb_loader_lib_dir
