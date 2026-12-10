@@ -307,6 +307,50 @@ _wb_link_cli_bin() {
     fi
 }
 
+# _wb_rc_backup_ack_if_skel <backup-path> <rc-basename>
+# D152: a backed-up rc file identical to the distro's /etc/skel copy holds
+# nothing of the user's, so its migration warning (D64) is pre-acknowledged
+# (D110's marker). Any difference, no skel file, or no cmp → returns 1 and
+# the warning stays. _WB_SKEL_DIR is a test hook only.
+_wb_rc_backup_ack_if_skel() {
+    local backup="$1" base="$2"
+    local skel="${_WB_SKEL_DIR:-/etc/skel}/${base}"
+    [[ -f "${backup}" && -f "${skel}" ]] || return 1
+    command -v cmp &>/dev/null || return 1
+    cmp -s "${backup}" "${skel}" || return 1
+    touch "${backup}.acknowledged"
+}
+
+# _wb_rc_backups_ack_if_skel
+# D152: the same acknowledgement for rc-stub backups that already exist and
+# are not acknowledged yet — hosts that were warned before this release.
+# The rc file a backup was taken from is named in the backup's own name
+# (_wb_backup_path_new: rc-stub-<basename>.<HHMMSS>[.<n>]). A name that is
+# not .bashrc, .zshrc or .zshenv is left alone. Runs from wb install/apply
+# only, never at shell start.
+_wb_rc_backups_ack_if_skel() {
+    local backup_root="${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/backups"
+    local backup name rest base
+    [[ -d "${backup_root}" ]] || return 0
+    while IFS= read -r backup; do
+        [[ -z "${backup}" ]] && continue
+        [[ -e "${backup}.acknowledged" ]] && continue
+        name="$(basename "${backup}")"
+        rest="${name#rc-stub-}"
+        base=""
+        case "${rest}" in
+            .bashrc.*) base=".bashrc" ;;
+            .zshrc.*)  base=".zshrc" ;;
+            .zshenv.*) base=".zshenv" ;;
+        esac
+        [[ -n "${base}" ]] || continue
+        if _wb_rc_backup_ack_if_skel "${backup}" "${base}"; then
+            log_info "wb install: ${backup} was your distribution's unchanged default ${base} — nothing to review, so its warning is cleared."
+        fi
+    done < <(command find "${backup_root}" -maxdepth 3 -name 'rc-stub-*' ! -name '*.acknowledged' -type f 2>/dev/null)
+    return 0
+}
+
 # _wb_write_rc_stub <rc-file> [interactive|zshenv]
 # interactive (default): load workbench every time this file is read.
 # zshenv: load it only in non-interactive zsh (zsh -c, ssh host commands,
@@ -337,8 +381,12 @@ _wb_write_rc_stub() {
             log_error "wb install: could not back up ${rc_file} — leaving it untouched, not adding the loader stub"
             return 1
         fi
-        log_warn "wb install: ${rc_file} had existing content — backed up under \${XDG_DATA_HOME:-\${HOME}/.local/share}/workbench/backups/ before adding the loader stub."
-        log_warn "wb install: review the backup and copy anything you want to keep into a new file under \${XDG_CONFIG_HOME:-\${HOME}/.config}/workbench/local/ (e.g. 90-migrated.sh)."
+        if _wb_rc_backup_ack_if_skel "${WB_LAST_BACKUP_PATH:-}" "$(basename "${rc_file}")"; then
+            log_info "wb install: ${rc_file} was your distribution's unchanged default — backed up to ${WB_LAST_BACKUP_PATH}, nothing to review."
+        else
+            log_warn "wb install: ${rc_file} had existing content — backed up under \${XDG_DATA_HOME:-\${HOME}/.local/share}/workbench/backups/ before adding the loader stub."
+            log_warn "wb install: review the backup and copy anything you want to keep into a new file under \${XDG_CONFIG_HOME:-\${HOME}/.config}/workbench/local/ (e.g. 90-migrated.sh)."
+        fi
     fi
 
     touch "${rc_file}"
@@ -634,6 +682,7 @@ _wb_cmd_install() {
     _wb_link_cli_bin
 
     _wb_write_rc_stubs
+    _wb_rc_backups_ack_if_skel
 
     if [[ -n "${bundle}" ]]; then
         _wb_require modules/catalog.sh modules/add.sh

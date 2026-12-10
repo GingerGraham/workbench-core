@@ -338,6 +338,135 @@ else
     fail "the fallback was unexpectedly skipped for the ordinary/default case: '${PLAIN_OUT}'"
 fi
 
+# ── 9. D152: an rc file that was the distro's unchanged default is backed
+#    up, but its review warning is pre-acknowledged. _WB_SKEL_DIR points the
+#    comparison at a fixture instead of the host's /etc/skel. ────────────────
+SKEL_DIR="${WORK}/skel"
+mkdir -p "${SKEL_DIR}"
+printf '%s\n' '# .bashrc' 'if [ -f /etc/bashrc ]; then' '    . /etc/bashrc' 'fi' > "${SKEL_DIR}/.bashrc"
+export _WB_SKEL_DIR="${SKEL_DIR}"
+
+# interactive_start_output — a new interactive bash through the loader.
+interactive_start_output() {
+    env -i \
+        HOME="${HOME}" \
+        XDG_CONFIG_HOME="${XDG_CONFIG_HOME}" \
+        XDG_DATA_HOME="${XDG_DATA_HOME}" \
+        XDG_CACHE_HOME="${XDG_CACHE_HOME}" \
+        PATH="${PATH}" \
+        bash -i -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
+}
+
+# 9a. Identical to the skel copy: backed up, acknowledged, no warning.
+rm -rf "${BACKUP_ROOT}"
+cp "${SKEL_DIR}/.bashrc" "${HOME}/.bashrc"
+_wb_write_rc_stub "${HOME}/.bashrc" >"${WORK}/skel-a.log" 2>&1
+BAK_A="$(find "${BACKUP_ROOT}" -name 'rc-stub-.bashrc.*' ! -name '*.acknowledged' 2>/dev/null | head -1)"
+if [[ -n "${BAK_A}" && -f "${BAK_A}.acknowledged" ]] && cmp -s "${BAK_A}" "${SKEL_DIR}/.bashrc"; then
+    ok "an rc file identical to its /etc/skel copy is backed up and the backup is acknowledged"
+else
+    fail "expected an acknowledged backup of the unchanged default (backup: ${BAK_A:-none})"
+    cat "${WORK}/skel-a.log"
+fi
+if grep -q "nothing to review" "${WORK}/skel-a.log" && ! grep -q "review the backup" "${WORK}/skel-a.log" \
+    && grep -qF "# workbench-core loader" "${HOME}/.bashrc"; then
+    ok "the two review warnings become one info line, and the stub is still added"
+else
+    fail "unexpected output for an unchanged default:"
+    cat "${WORK}/skel-a.log"
+fi
+if ! interactive_start_output | grep -q "Shell rc migration pending"; then
+    ok "an interactive start prints no migration warning for the unchanged default"
+else
+    fail "the migration warning fired for an acknowledged unchanged default"
+fi
+
+# 9b. One line different: the backup is not acknowledged and the warning prints.
+rm -rf "${BACKUP_ROOT}"
+{ cat "${SKEL_DIR}/.bashrc"; echo 'export MY_OWN_SETTING=1'; } > "${HOME}/.bashrc"
+_wb_write_rc_stub "${HOME}/.bashrc" >"${WORK}/skel-b.log" 2>&1
+BAK_B="$(find "${BACKUP_ROOT}" -name 'rc-stub-.bashrc.*' ! -name '*.acknowledged' 2>/dev/null | head -1)"
+if [[ -n "${BAK_B}" && ! -e "${BAK_B}.acknowledged" ]] && grep -q "review the backup" "${WORK}/skel-b.log" \
+    && interactive_start_output | grep -q "Shell rc migration pending"; then
+    ok "an rc file that differs from the skel copy by one line keeps its warning"
+else
+    fail "a changed rc file was acknowledged, or its warning did not print"
+    cat "${WORK}/skel-b.log"
+fi
+
+# 9c. No skel file for this rc file (macOS, most .zshrc): the warning is unchanged.
+rm -rf "${BACKUP_ROOT}"
+echo "# zsh content with no skel counterpart" > "${HOME}/.zshrc"
+_wb_write_rc_stub "${HOME}/.zshrc" >"${WORK}/skel-c.log" 2>&1
+BAK_C="$(find "${BACKUP_ROOT}" -name 'rc-stub-.zshrc.*' ! -name '*.acknowledged' 2>/dev/null | head -1)"
+if [[ -n "${BAK_C}" && ! -e "${BAK_C}.acknowledged" ]] && grep -q "review the backup" "${WORK}/skel-c.log"; then
+    ok "with no skel file for the rc file, the warning is unchanged"
+else
+    fail "an rc file with no skel counterpart was acknowledged"
+    cat "${WORK}/skel-c.log"
+fi
+
+# 9d. wb apply acknowledges an existing identical backup and leaves the rest.
+#    The real _wb_cmd_apply, as the timer runs it after a core update, with
+#    the prerequisite, SSH and scheduler steps stubbed (see
+#    tests/check-zsh-stub-trigger.sh) so a test never reaches the host's
+#    package manager or service manager.
+rm -rf "${BACKUP_ROOT}"
+APPLY_DIR="${BACKUP_ROOT}/2026-03-01/0900"
+mkdir -p "${APPLY_DIR}"
+cp "${SKEL_DIR}/.bashrc" "${APPLY_DIR}/rc-stub-.bashrc.090000"                       # identical: acknowledge
+{ cat "${SKEL_DIR}/.bashrc"; echo '# mine'; } > "${APPLY_DIR}/rc-stub-.bashrc.090001" # differs: leave
+cp "${SKEL_DIR}/.bashrc" "${APPLY_DIR}/rc-stub-.bashrc-old.090000"                   # name not matched: leave
+cp "${SKEL_DIR}/.bashrc" "${APPLY_DIR}/rc-stub-.zshrc.090000"                        # no skel .zshrc: leave
+cp "${SKEL_DIR}/.bashrc" "${APPLY_DIR}/rc-stub-.bashrc.090002"
+touch "${APPLY_DIR}/rc-stub-.bashrc.090002.acknowledged"                             # already done: untouched
+apply_rc=0
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, by _wb_cmd_apply (SC2317 on shellcheck < 0.11)
+(
+    workbench_missing_shell_prereqs() { :; }
+    _wb_prereq_run() { echo "TEST: prerequisite install attempted" >&2; return 1; }
+    workbench_ssh_bootstrap_all() { :; }
+    workbench_scheduler_install() { :; }
+    _wb_cmd_apply --skip-ansible
+) </dev/null >"${WORK}/skel-d.log" 2>&1 || apply_rc=$?
+if [[ -e "${APPLY_DIR}/rc-stub-.bashrc.090000.acknowledged" ]] \
+    && grep -q "rc-stub-.bashrc.090000" "${WORK}/skel-d.log"; then
+    ok "wb apply acknowledges an existing backup that is identical to the skel copy, and says so"
+else
+    fail "wb apply did not acknowledge the identical backup (rc ${apply_rc})"
+    cat "${WORK}/skel-d.log"
+fi
+if [[ ! -e "${APPLY_DIR}/rc-stub-.bashrc.090001.acknowledged" \
+    && ! -e "${APPLY_DIR}/rc-stub-.bashrc-old.090000.acknowledged" \
+    && ! -e "${APPLY_DIR}/rc-stub-.zshrc.090000.acknowledged" ]]; then
+    ok "wb apply leaves a differing backup, an unmatched name and a backup with no skel copy alone"
+else
+    fail "wb apply acknowledged a backup it should have left"
+    ls -a "${APPLY_DIR}"
+fi
+
+# 9e. No cmp on PATH: the comparison cannot run, so the warning is unchanged.
+NO_CMP_BIN="${WORK}/no-cmp-bin"
+mkdir -p "${NO_CMP_BIN}"
+for tool in cp mkdir date basename dirname grep touch cat sed awk tr mv rm ln readlink wc head sort find chmod; do
+    tool_path="$(command -v "${tool}" 2>/dev/null)"
+    [[ -n "${tool_path}" && "${tool_path}" == /* ]] && ln -sf "${tool_path}" "${NO_CMP_BIN}/${tool}"
+done
+rm -rf "${BACKUP_ROOT}"
+cp "${SKEL_DIR}/.bashrc" "${HOME}/.bashrc"
+(
+    PATH="${NO_CMP_BIN}"
+    _wb_write_rc_stub "${HOME}/.bashrc"
+) >"${WORK}/skel-e.log" 2>&1
+BAK_E="$(find "${BACKUP_ROOT}" -name 'rc-stub-.bashrc.*' ! -name '*.acknowledged' 2>/dev/null | head -1)"
+if [[ -n "${BAK_E}" && ! -e "${BAK_E}.acknowledged" ]] && grep -q "review the backup" "${WORK}/skel-e.log"; then
+    ok "with cmp missing from PATH the warning is unchanged"
+else
+    fail "an unchanged default was acknowledged without cmp, or the backup is missing"
+    cat "${WORK}/skel-e.log"
+fi
+unset _WB_SKEL_DIR
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
