@@ -20,6 +20,13 @@
 #   3. Clean start, runner PATH: the same two shell starts with the
 #      runner's normal PATH, stderr empty.
 #
+# Across all of these, module code must not run a tool that isn't installed
+# without checking first (D151): a missing command goes to the distro's
+# command-not-found handler, and Fedora's asks the user to install it. Every
+# miss while a shell loads, or while a getter runs, is logged to a file
+# (stderr can't show it: the offending call carries its own 2>/dev/null) and
+# each shell start fails on any name in it.
+#
 # Before the shell starts, 'wb apply' registers core from the core checkout
 # under test and writes the real rc stubs — ~/.bashrc, ~/.zshrc and
 # ~/.zshenv, as a zsh user's install does (D98) — so the shells load
@@ -58,6 +65,9 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/shell-checks-lib.sh"
 MANIFEST="$(workbench_resolve_manifest_path "${MODULE_ROOT}")"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "${SCRATCH}"' EXIT
+# Where missing-tool misses are recorded (D151), read by _wb_ci_cnf_check.
+WB_CI_CNF_LOG="${SCRATCH}/cnf.log"
+: > "${WB_CI_CNF_LOG}"
 
 # ── 1. Static rule ──────────────────────────────────────────────────────────
 static_hits=""
@@ -125,6 +135,7 @@ check_start() {
         fail "${label}: interactive ${shell} wrote to stderr:"
         _wb_ci_filtered_stderr "${err}" | sed 's/^/        /'
     fi
+    _wb_ci_cnf_check "${label}: ${shell} start"
 }
 
 getters=()
@@ -152,6 +163,7 @@ for shell in bash zsh; do
         err_file="${SCRATCH}/${shell}-${fn}.err"
         _wb_ci_shell_start "${BARE_BIN}/${shell}" "${BARE_BIN}" "${fn}" "${err_file}" >"${out_file}"
         rc=$?
+        _wb_ci_cnf_check "tools absent: ${shell}: getter ${fn}"
         if [[ "${rc}" -eq 0 ]] && _wb_ci_lists_a_module_name "${out_file}" "${module_names}"; then
             ok "tools absent: ${shell}: getter ${fn} exits 0 and lists the module's names"
         else
@@ -169,6 +181,10 @@ for shell in bash zsh; do
     # ── 3. Clean start, runner PATH ─────────────────────────────────────────
     check_start "runner PATH" "${shell}" "${PATH}"
 done
+
+if [[ "${_WB_CI_CNF_HITS}" -eq 0 && "${_WB_CI_CNF_STARTS}" -gt 0 ]]; then
+    ok "no module code ran a missing tool while ${_WB_CI_CNF_STARTS} shell starts and getters ran (D151)"
+fi
 
 echo "clean-shell: ${check_no} checks, ${FAILED} failed"
 [[ "${FAILED}" -eq 0 ]]
