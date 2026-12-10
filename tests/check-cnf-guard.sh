@@ -78,10 +78,18 @@ HOST_HANDLER_BASH='command_not_found_handle() { echo "host-handler:$1" >> "'"${M
 HOST_HANDLER_ZSH='command_not_found_handler() { echo "host-handler:$1" >> "'"${MARKER}"'"; return 127; }'
 
 # write_rc <file> <handler-definition-or-empty> — the host's profile, then
-# the loader, as the rc stub does.
+# the loader, as the rc stub does. An empty definition means the host has no
+# handler, so any the machine itself defined is removed first.
 write_rc() {
     {
-        [[ -n "$2" ]] && printf '%s\n' "$2"
+        if [[ -n "$2" ]]; then
+            printf '%s\n' "$2"
+        else
+            # "No host handler" has to hold whatever the machine running the
+            # test has installed: Ubuntu's command-not-found package defines
+            # one in /etc/bash.bashrc, which bash reads before --rcfile.
+            printf 'unset -f command_not_found_handle command_not_found_handler\n'
+        fi
         printf 'source "%s/lib/loader.sh"\n' "${REPO_ROOT}"
     } > "$1"
 }
