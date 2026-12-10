@@ -120,9 +120,29 @@ reset_run_state() {
     rm -f "${MARKER}"
 }
 
+# shell_calls_handler <bash|zsh> — 0 when that shell runs the handler for a
+# missing command. bash only does so from 4.0 (macOS's /bin/bash is 3.2, which
+# prints "command not found" and calls nothing), so on 3.2 there is no
+# handler to keep module code away from, and nothing for the loader to log.
+# A real call is the probe, not a version number.
+shell_calls_handler() {
+    local sh="$1" probe_out
+    if [[ "${sh}" == "zsh" ]]; then
+        probe_out="$(env -i PATH="/usr/local/bin:/usr/bin:/bin" zsh -f -c 'command_not_found_handler() { echo CALLED; return 127; }; wb-cnf-probe-missing-command' 2>/dev/null)"
+    else
+        probe_out="$(env -i PATH="/usr/local/bin:/usr/bin:/bin" bash --norc -c 'command_not_found_handle() { echo CALLED; return 127; }; wb-cnf-probe-missing-command' 2>/dev/null)"
+    fi
+    [[ "${probe_out}" == *CALLED* ]]
+}
+
 # run_checks <bash|zsh> <handler-function-name> <handler-definition>
 run_checks() {
     local sh="$1" handler_name="$2" handler_def="$3" rc out
+    local calls_handler="true"
+    shell_calls_handler "${sh}" || calls_handler="false"
+    if [[ "${calls_handler}" == "false" ]]; then
+        skip "${sh}: this shell never calls a command-not-found handler, so the checks that need a call are skipped"
+    fi
 
     # ── Fixture: host handler present, module runs the missing tool. ──────
     cp "${WORK}/module-toplevel.sh" "${WORK}/cnftest.sh"
@@ -151,7 +171,9 @@ run_checks() {
     fi
 
     # The guard recorded the name.
-    if grep -qx "${MISSING_TOOL}" "${CNF_LOG}"; then
+    if [[ "${calls_handler}" == "false" ]]; then
+        :   # nothing calls the handler, so there is nothing to record
+    elif grep -qx "${MISSING_TOOL}" "${CNF_LOG}"; then
         ok "${sh}: WORKBENCH_CNF_LOG records the missing tool's name"
     else
         fail "${sh}: WORKBENCH_CNF_LOG does not contain ${MISSING_TOOL}"
@@ -166,7 +188,9 @@ run_checks() {
         fail "${sh}: the host's handler changed during start-up"
         printf 'before:\n%s\nafter:\n%s\n' "${before}" "${after}"
     fi
-    if grep -q "host-handler:${MISSING_TOOL}-typo" "${MARKER}" 2>/dev/null; then
+    if [[ "${calls_handler}" == "false" ]]; then
+        :   # the host's handler is never called by this shell
+    elif grep -q "host-handler:${MISSING_TOOL}-typo" "${MARKER}" 2>/dev/null; then
         ok "${sh}: a missing command typed at the prompt still reaches the host's handler"
     else
         fail "${sh}: a typo at the prompt did not reach the host's handler"
@@ -178,7 +202,8 @@ run_checks() {
     write_rc "${rc}" ""
     reset_run_state
     out="$(start_shell "${sh}" "${rc}" "[[ -z \"\$(declare -f command_not_found_handle 2>/dev/null)\" && -z \"\$(declare -f command_not_found_handler 2>/dev/null)\" ]] && echo NO-HANDLER-AFTER || echo HANDLER-LEFT-BEHIND")"
-    if grep -q 'NO-HANDLER-AFTER' <<<"${out}" && grep -qx "${MISSING_TOOL}" "${CNF_LOG}"; then
+    if grep -q 'NO-HANDLER-AFTER' <<<"${out}" \
+        && { [[ "${calls_handler}" == "false" ]] || grep -qx "${MISSING_TOOL}" "${CNF_LOG}"; }; then
         ok "${sh}: with no host handler, none is left behind (and the guard still ran)"
     else
         fail "${sh}: a handler was left behind, or the guard did not run"
@@ -192,7 +217,7 @@ run_checks() {
     after="$(awk '/^(command_not_found_handl[a-z]*) \(\)/ { on = 1 } on { print } /^}/ { if (on) exit }' <<<"${out}")"
     if [[ "${after}" == "${before}" ]] \
         && ! grep -q "host-handler:${MISSING_TOOL}$" "${MARKER}" 2>/dev/null \
-        && grep -q "host-handler:${MISSING_TOOL}-typo" "${MARKER}" 2>/dev/null; then
+        && { [[ "${calls_handler}" == "false" ]] || grep -q "host-handler:${MISSING_TOOL}-typo" "${MARKER}" 2>/dev/null; }; then
         ok "${sh}: after a reload the host's handler is unchanged and quiet during the reload"
     else
         fail "${sh}: reload changed the host's handler or called it during the reload"
