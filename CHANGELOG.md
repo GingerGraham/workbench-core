@@ -15,6 +15,13 @@ All notable changes to `workbench-core` are documented here.
   back afterwards, so a typo at the prompt still gets the distro's offer.
   Modules should still check with `command -v` first, and module CI now
   fails when one doesn't (D151).
+- **No startup-file warning for a distribution's unchanged default.** On a
+  fresh Fedora host, `wb install` warned you to review a backup of
+  `~/.bashrc` that held only Fedora's own default. A backup that is
+  byte-for-byte the copy in `/etc/skel` is now kept but not flagged, and
+  `wb apply` (including the one that runs after a core update) clears the
+  warning on hosts that already have one. Anything that differs, or a host
+  with no `/etc/skel` copy, warns as before (D152).
 
 ### Added
 
