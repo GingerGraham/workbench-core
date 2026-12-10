@@ -115,7 +115,7 @@ Take another snapshot after each `wb add <module>`. Adding modules one at a time
 
 - **A config file you want to keep.** When the installer asks about an existing file, keep yours. Later: `wb files policy <module> <file> skip`.
 - **A block you don't want in one of your config files.** `wb add <module> --skip-layer <layer>` never adds it. `wb files policy <module> <layer> skip` removes it. See [Workbench blocks in your own files](config-files.md#workbench-blocks-in-your-own-files).
-- **The startup file warning.** If your startup file is meant to stay as it is, the warning prints a `touch '<backup>.acknowledged'` line under each backup. Run it, and that backup stops warning but stays on disk. If workbench later makes a new backup, you'll get a warning for that one.
+- **The startup file warning.** A startup file that was your distribution's unchanged default is backed up without a warning. If your startup file is meant to stay as it is, the warning prints a `touch '<backup>.acknowledged'` line under each backup. Run it, and that backup stops warning but stays on disk. If workbench later makes a new backup, you'll get a warning for that one.
 - **Homebrew on `PATH`.** Set `WORKBENCH_BREW_PATH=off` in `~/.config/workbench/local/settings.sh` and workbench ignores Homebrew entirely.
 - **A module's shell code.** `wb load disable <name>` turns it off in new shells, while updates and config carry on.
 
