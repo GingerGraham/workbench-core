@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.3] - 2026-12-10
+
 ### Fixed
 
 - **No startup-file warning for a distribution's unchanged default.** On a
