@@ -243,6 +243,15 @@ than silently reinterpreting one of these away:
 - **No `git` assumed at runtime** — this module is fetched as an
   immutable tarball snapshot, same as core; `git` is a developer-only
   convenience, never a production dependency.
+- **Never run a tool that may be missing without checking first** — in
+  anything sourced at shell start, in getters and in availability
+  predicates, check with `command -v <tool> &>/dev/null` before running
+  `<tool>`, including `--version` probes and `$(<tool> …)` captures. A
+  missing command goes to the distro's command-not-found handler, and
+  Fedora's asks the user to install the package on every shell start;
+  `2>/dev/null` doesn't stop it. Module CI fails on any such call. See
+  `workbench-core`'s `docs/guide/module-authoring.md`, "Never run a tool
+  that may be missing".
 - **Conventional Commits on every commit, and the PR title itself
   must also parse as one** — this repo squash-merges PRs; see the
   skill file above before writing either.
@@ -322,6 +331,15 @@ than silently reinterpreting one of these away:
 - **No `git` assumed at runtime** — this module is fetched as an
   immutable tarball snapshot, same as core; `git` is a developer-only
   convenience, never a production dependency.
+- **Never run a tool that may be missing without checking first** — in
+  anything sourced at shell start, in getters and in availability
+  predicates, check with `command -v <tool> &>/dev/null` before running
+  `<tool>`, including `--version` probes and `$(<tool> …)` captures. A
+  missing command goes to the distro's command-not-found handler, and
+  Fedora's asks the user to install the package on every shell start;
+  `2>/dev/null` doesn't stop it. Module CI fails on any such call. See
+  `workbench-core`'s `docs/guide/module-authoring.md`, "Never run a tool
+  that may be missing".
 - **Conventional Commits on every commit, and the PR title itself
   must also parse as one** — this repo squash-merges PRs; see the
   skill file above before writing either.

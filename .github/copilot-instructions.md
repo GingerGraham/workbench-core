@@ -63,6 +63,15 @@ than silently reinterpreting one of these away:
   live timer on a real machine. `workbench-precursor` is a
   scratch/donor workspace, archived once its content is extracted —
   never a long-term destination for new work either.
+- **Never run a tool that may be missing without checking first** — in
+  anything sourced at shell start, in getters and in availability
+  predicates, check with `command -v <tool> &>/dev/null` before running
+  `<tool>`, including `--version` probes and `$(<tool> …)` captures. A
+  missing command goes to the distro's command-not-found handler, and
+  Fedora's asks the user to install the package on every shell start;
+  `2>/dev/null` doesn't stop it. Module CI fails on any such call. See
+  `docs/guide/module-authoring.md`, "Never run a tool that may be
+  missing".
 - **No Windows/PowerShell support** — out of scope by design.
 
 ## Working conventions

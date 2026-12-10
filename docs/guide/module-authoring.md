@@ -439,6 +439,33 @@ Installer files are never loaded into the user's shell. `wb tools` runs them in 
 
 Shell files must also run in bash 3.2, which macOS ships: no associative arrays, no `${var,,}` or `${var^^}`, and no `mapfile`.
 
+### Never run a tool that may be missing
+
+Check that a tool exists with `command -v <tool> &>/dev/null` before you run it. This applies to:
+
+- any `register.shell` file, at the top level or in a function it calls while loading;
+- getters;
+- availability predicates.
+
+It covers `--version` probes and `$(<tool> …)` captures as much as the tool's real work.
+
+A command that isn't found goes to the distro's command-not-found handler. On Fedora that handler asks the user, on the terminal, whether to install the package. It asks again at every shell start, and `2>/dev/null` doesn't stop it.
+
+Only `command -v` is safe. `type`, `which`, and running the tool to see whether it fails can all reach the handler.
+
+Workbench quietens the handler while it loads modules, but that is a safety net, not permission. Module CI fails on any call to a missing tool, in bash and zsh, at shell start and in getters.
+
+This is the version probe in `workbench-devtools`' `uv.sh`:
+
+```bash
+# command -v first: running a missing tool hands control to the distro's
+# command-not-found handler, which on Fedora asks to install it.
+_uv_version=""
+if command -v uv &>/dev/null; then
+    _uv_version="$(uv --version 2>/dev/null | awk '{print $2}')"
+fi
+```
+
 ## Keeping shell start clean
 
 A new shell should start quietly, with or without the tools your module wraps. Module CI checks this with only workbench and your module added:

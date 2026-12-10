@@ -22,6 +22,12 @@
 #      clean zsh start, 'wb add <m> --keep-files', a clean zsh start;
 #   7. 'wb update' exits 0.
 #
+# Across the shell starts and getters above, no module code may run a tool
+# that isn't installed without checking first (D151): on Fedora the distro's
+# command-not-found handler would ask the user to install it. Misses are
+# logged to a file, since the offending call's own 2>/dev/null hides stderr,
+# and each start fails on any name in it.
+#
 # Usage: check-ecosystem.sh   (from anywhere; uses the checkout it lives in)
 # Set WORKBENCH_GITHUB_TOKEN to authenticate the GitHub API calls.
 # Prints numbered OK:/FAIL: lines, and the captured stderr and getter output
@@ -55,6 +61,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 SCRATCH="${WORK}/scratch"
 mkdir -p "${SCRATCH}"
+# Where missing-tool misses are recorded (D151), read by _wb_ci_cnf_check.
+WB_CI_CNF_LOG="${SCRATCH}/cnf.log"
+: > "${WB_CI_CNF_LOG}"
 
 export HOME="${WORK}/home"
 export XDG_DATA_HOME="${WORK}/data"
@@ -133,6 +142,7 @@ check_start() {
         fail "${label}: interactive ${shell} wrote to stderr:"
         _wb_ci_filtered_stderr "${err}" | indent ""
     fi
+    _wb_ci_cnf_check "${label}: ${shell} start"
 }
 
 # ── 2. Clean starts ─────────────────────────────────────────────────────────
@@ -157,6 +167,7 @@ for m in ${MODULES}; do
             err_file="${SCRATCH}/${shell}-${fn}.err"
             _wb_ci_shell_start "${BARE_BIN}/${shell}" "${BARE_BIN}" "${fn}" "${err_file}" >"${out_file}"
             rc=$?
+            _wb_ci_cnf_check "${shell}: ${m}'s getter ${fn}"
             if [[ "${rc}" -eq 0 ]] && _wb_ci_lists_a_module_name "${out_file}" "${names}"; then
                 ok "${shell}: ${m}'s getter ${fn} exits 0 and lists the module's names"
             else
@@ -174,6 +185,7 @@ for shell in ${SHELLS}; do
     err_file="${SCRATCH}/${shell}-wb-functions.err"
     _wb_ci_shell_start "${BARE_BIN}/${shell}" "${BARE_BIN}" "wb functions --no-pager" "${err_file}" >"${out_file}"
     rc=$?
+    _wb_ci_cnf_check "${shell}: wb functions"
     problems="$(grep -hE 'module gave no reason|timed out|were killed' "${out_file}" "${err_file}")"
     if [[ "${rc}" -eq 0 && -z "${problems}" ]] && grep -q '\[INFO\]' "${out_file}"; then
         ok "${shell}: wb functions --no-pager exits 0, every unavailable name has a reason, nothing timed out"
@@ -227,6 +239,7 @@ zsh_clean_after() {
         fail "${label}: interactive zsh wrote to stderr:"
         _wb_ci_filtered_stderr "${err}" | indent ""
     fi
+    _wb_ci_cnf_check "${label}: zsh start"
 }
 for m in ${READD_MODULES}; do
     if "${WB}" remove "${m}" --restore --yes </dev/null >"${SCRATCH}/remove-${m}.log" 2>&1; then
@@ -251,6 +264,10 @@ if "${WB}" update </dev/null >"${SCRATCH}/update.log" 2>&1; then
 else
     fail "wb update failed:"
     indent "" < "${SCRATCH}/update.log"
+fi
+
+if [[ "${_WB_CI_CNF_HITS}" -eq 0 && "${_WB_CI_CNF_STARTS}" -gt 0 ]]; then
+    ok "no module code ran a missing tool while ${_WB_CI_CNF_STARTS} shell starts and getters ran (D151)"
 fi
 
 echo

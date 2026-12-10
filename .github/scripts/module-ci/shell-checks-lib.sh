@@ -31,15 +31,32 @@ _wb_ci_make_bare_bin() {
     done
 }
 
+# A handler that records the name of any command that was not found, then
+# fails as bash and zsh do. Put in front of the commands a shell start runs
+# (_wb_ci_shell_start), so a getter that runs a missing tool is caught. The
+# loader's own guard (lib/loader.sh, D151) records the misses while modules
+# load; both write to WB_CI_CNF_LOG. A log file is what catches this: a
+# handler that prints, or the shell's own "command not found", is silenced by
+# the 2>/dev/null the offending code usually carries.
+# shellcheck disable=SC2016  # expanded by the shell under test, not here
+_WB_CI_CNF_HANDLERS='command_not_found_handle() { [ -n "${WORKBENCH_CNF_LOG:-}" ] && printf "%s\n" "$1" >> "${WORKBENCH_CNF_LOG}"; return 127; }
+command_not_found_handler() { [ -n "${WORKBENCH_CNF_LOG:-}" ] && printf "%s\n" "$1" >> "${WORKBENCH_CNF_LOG}"; return 127; }
+'
+
 # _wb_ci_shell_start <shell-path> <PATH> <commands> <stderr-file>
 # An interactive shell, through the rc stubs, in a clean environment.
 # skip_global_compinit: Ubuntu's /etc/zsh/zshrc runs compinit in every
 # interactive zsh, and on a GitHub runner compinit finds an fpath directory
 # it calls insecure and, with no terminal to ask on, prints "compinit:
 # initialization aborted" — runner noise, not a module's.
+# WB_CI_CNF_LOG, when set, is passed on as WORKBENCH_CNF_LOG: the loader
+# records there any missing tool module code ran while loading, and the
+# handler above records any a command run afterwards (a getter) ran.
 _wb_ci_shell_start() {
     local shell="$1" path="$2" cmds="$3" err="$4"
+    cmds="${_WB_CI_CNF_HANDLERS}${cmds}"
     env -i \
+        WORKBENCH_CNF_LOG="${WB_CI_CNF_LOG:-}" \
         HOME="${HOME}" \
         XDG_DATA_HOME="${XDG_DATA_HOME}" \
         XDG_CONFIG_HOME="${XDG_CONFIG_HOME}" \
@@ -49,6 +66,29 @@ _wb_ci_shell_start() {
         skip_global_compinit=1 \
         PATH="${path}" \
         "${shell}" -i -c "${cmds}" 2>"${err}" </dev/null
+}
+
+# _wb_ci_cnf_check <label>
+# Fails (through the calling script's fail) when module code ran a tool that
+# was not installed since the last check: WB_CI_CNF_LOG holds the names, one
+# per line. Empties the file either way, so each shell start is judged
+# alone. Needs the calling script's fail(), and WB_CI_CNF_LOG set to an
+# existing file. Counts the starts it checked and the ones that failed in
+# _WB_CI_CNF_STARTS / _WB_CI_CNF_HITS, for the script's closing summary.
+_WB_CI_CNF_STARTS=0
+_WB_CI_CNF_HITS=0
+_wb_ci_cnf_check() {
+    local label="$1" names name
+    [[ -n "${WB_CI_CNF_LOG:-}" && -f "${WB_CI_CNF_LOG}" ]] || return 0
+    _WB_CI_CNF_STARTS=$((_WB_CI_CNF_STARTS + 1))
+    [[ -s "${WB_CI_CNF_LOG}" ]] || return 0
+    names="$(sort -u "${WB_CI_CNF_LOG}")"
+    : > "${WB_CI_CNF_LOG}"
+    _WB_CI_CNF_HITS=$((_WB_CI_CNF_HITS + 1))
+    while IFS= read -r name; do
+        [[ -z "${name}" ]] && continue
+        fail "${label}: module code ran ${name} without checking it exists — wrap it in 'if command -v ${name} &>/dev/null' (docs/guide/module-authoring.md, \"Never run a tool that may be missing\")"
+    done <<< "${names}"
 }
 
 # _wb_ci_filtered_stderr <file>

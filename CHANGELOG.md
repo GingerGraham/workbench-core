@@ -4,6 +4,27 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Opening a shell no longer makes the distro offer to install tools that
+  aren't installed.** On Fedora, a module that ran a missing tool while the
+  shell started (for example `uv --version`) reached PackageKit's
+  command-not-found handler, which asks on the terminal whether to install
+  the package, again at every shell start. The loader now quietens that
+  handler while module code is sourced and puts yours, or the distro's,
+  back afterwards, so a typo at the prompt still gets the distro's offer.
+  Modules should still check with `command -v` first, and module CI now
+  fails when one doesn't (D151).
+
+### Changed
+
+- **Module CI and the ecosystem check fail when module code runs a tool
+  that isn't installed.** Every shell start, in bash and zsh, and every
+  getter, is checked against a log of missing commands, which stderr
+  checks can't see because the offending call usually discards its own
+  stderr. The module-authoring guide has a new "Never run a tool that may
+  be missing" section.
+
 ## [2.37.3] - 2026-12-10
 
 ### Fixed
