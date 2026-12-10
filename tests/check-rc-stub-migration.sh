@@ -375,7 +375,10 @@ else
     fail "unexpected output for an unchanged default:"
     cat "${WORK}/skel-a.log"
 fi
-if ! interactive_start_output | grep -q "Shell rc migration pending"; then
+# The output is captured first: under pipefail, 'grep -q' closing the pipe
+# early can fail a pipeline that matched (macOS does this every time).
+START_OUT_A="$(interactive_start_output)"
+if ! grep -q "Shell rc migration pending" <<<"${START_OUT_A}"; then
     ok "an interactive start prints no migration warning for the unchanged default"
 else
     fail "the migration warning fired for an acknowledged unchanged default"
@@ -386,8 +389,9 @@ rm -rf "${BACKUP_ROOT}"
 { cat "${SKEL_DIR}/.bashrc"; echo 'export MY_OWN_SETTING=1'; } > "${HOME}/.bashrc"
 _wb_write_rc_stub "${HOME}/.bashrc" >"${WORK}/skel-b.log" 2>&1
 BAK_B="$(find "${BACKUP_ROOT}" -name 'rc-stub-.bashrc.*' ! -name '*.acknowledged' 2>/dev/null | head -1)"
+START_OUT_B="$(interactive_start_output)"
 if [[ -n "${BAK_B}" && ! -e "${BAK_B}.acknowledged" ]] && grep -q "review the backup" "${WORK}/skel-b.log" \
-    && interactive_start_output | grep -q "Shell rc migration pending"; then
+    && grep -q "Shell rc migration pending" <<<"${START_OUT_B}"; then
     ok "an rc file that differs from the skel copy by one line keeps its warning"
 else
     fail "a changed rc file was acknowledged, or its warning did not print"
