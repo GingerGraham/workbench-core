@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A "Modules and bundles" page in the user guide.** It lists the four
+  bundles and what each contains, and every module with what it adds. The
+  getting-started page links to it instead of to the README, so readers on
+  shelltools.pro stay on the site. The README keeps a short pointer to the
+  page.
+
 ### Changed
 
 - **The ecosystem check no longer allows any tool to be `unresponsive`.**
