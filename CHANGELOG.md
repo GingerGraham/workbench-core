@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.4] - 2026-12-10
+
 ### Fixed
 
 - **Opening a shell no longer makes the distro offer to install tools that
