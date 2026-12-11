@@ -4,6 +4,15 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb update` brings everything up to date in one run.** Modules whose
+  names sort before `core` (`ai`, `cloud`, `containers`) were updated on
+  the old core, and one that needed the new Core API was held until the
+  next `wb update`. Core now always goes first, and the new release also
+  picks up any module still held. `wb update core && wb update` is no
+  longer needed. See `docs/decisions-log.md` D154.
+
 ### Changed
 
 - **Decisions log: Gitea's `gt` and Forgejo's `fj` as CLI-context CLIs in

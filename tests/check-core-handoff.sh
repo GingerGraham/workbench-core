@@ -13,6 +13,11 @@
 # Section 8 runs a real copy of bin/wb through a 'current' link, as installed
 # hosts do (D135).
 #
+# Core goes first whatever the module order (D154): the fixture has
+# 'alphaco', which sorts before 'core', as ai, awsconfd, cloud and
+# containers do on a real host. '__sync-continue' also picks up modules
+# still held for a newer Core API that an older release synced before core.
+#
 # SC2015: '[[ cond ]] && ok || fail' is this suite's assertion idiom.
 # shellcheck disable=SC2015
 set -uo pipefail
@@ -124,13 +129,16 @@ ALLOW_HOOKS=false
 EOF
 }
 
-CORE_SRC="${WORK}/core-src"; WIDGET_SRC="${WORK}/widget-src"
+CORE_SRC="${WORK}/core-src"; WIDGET_SRC="${WORK}/widget-src"; ALPHA_SRC="${WORK}/alpha-src"
 make_repo "${CORE_SRC}" "${WORK}/core.git" true
 make_repo "${WIDGET_SRC}" "${WORK}/widget.git" false
+make_repo "${ALPHA_SRC}" "${WORK}/alpha.git" false
 setup_module core "${WORK}/core.git"
 setup_module widgetco "${WORK}/widget.git"
+setup_module alphaco "${WORK}/alpha.git"
 workbench_sync_module core setup >"${WORK}/setup.log" 2>&1
 workbench_sync_module widgetco setup >>"${WORK}/setup.log" 2>&1
+workbench_sync_module alphaco setup >>"${WORK}/setup.log" 2>&1
 sha() { workbench_module_conf_get "$1" RESOLVED_SHA ""; }
 
 # ── 1. Nothing changed in core: no handoff, widgetco synced here. ──────────
@@ -141,20 +149,27 @@ before_w="$(sha widgetco)"
 [[ ! -s "${CALLS}" && "$(sha widgetco)" != "${before_w}" ]] \
     && ok "core unchanged: no handoff, the other modules sync in this process" \
     || { fail "core unchanged: calls '$(cat "${CALLS}")'"; cat "${WORK}/1.log"; }
+core_line="$(grep -n 'core:' "${WORK}/1.log" | head -n 1 | cut -d: -f1)"
+alpha_line="$(grep -n 'alphaco:' "${WORK}/1.log" | head -n 1 | cut -d: -f1)"
+[[ -n "${core_line}" && -n "${alpha_line}" && "${core_line}" -lt "${alpha_line}" ]] \
+    && ok "core syncs before a module whose name sorts ahead of it" \
+    || { fail "sync order: core at line '${core_line}', alphaco at '${alpha_line}'"; cat "${WORK}/1.log"; }
 
 # ── 2. Core changed on 'wb update': the rest goes to the new wb. ───────────
 : > "${CALLS}"
 before_c="$(sha core)"
 before_w="$(sha widgetco)"
+before_a="$(sha alphaco)"
 new_tag "${CORE_SRC}" v1.1.0
 new_tag "${WIDGET_SRC}" v1.2.0
+new_tag "${ALPHA_SRC}" v1.1.0
 ( _wb_cmd_update "" ) >"${WORK}/2.log" 2>&1
-[[ "$(cat "${CALLS}")" == "__sync-continue manual ${before_c} widgetco" ]] \
-    && ok "core changed: 'wb update' hands the remaining modules to the new release's wb" \
+[[ "$(cat "${CALLS}")" == "__sync-continue manual ${before_c} alphaco widgetco" ]] \
+    && ok "core changed: 'wb update' hands every other module to the new release's wb, including one that sorts before core" \
     || { fail "handoff call: '$(cat "${CALLS}")'"; cat "${WORK}/2.log"; }
-[[ "$(sha widgetco)" == "${before_w}" ]] \
+[[ "$(sha widgetco)" == "${before_w}" && "$(sha alphaco)" == "${before_a}" ]] \
     && ok "the old process doesn't sync the modules it handed off" \
-    || fail "widgetco was synced by the old process"
+    || fail "the old process synced widgetco or alphaco"
 grep -q "continuing with its new release" "${WORK}/2.log" \
     && ok "the handoff is logged" || fail "no handoff log line"
 
@@ -164,7 +179,7 @@ before_c="$(sha core)"
 new_tag "${CORE_SRC}" v1.2.0
 rm -f "$(_wb_cadence_state_file)"
 ( _wb_cmd_sync run-if-due ) >"${WORK}/3.log" 2>&1
-[[ "$(cat "${CALLS}")" == "__sync-continue scheduled ${before_c} widgetco" ]] \
+[[ "$(cat "${CALLS}")" == "__sync-continue scheduled ${before_c} alphaco widgetco" ]] \
     && ok "'wb sync run-if-due' hands off with reason scheduled" \
     || { fail "scheduled handoff: '$(cat "${CALLS}")'"; cat "${WORK}/3.log"; }
 
@@ -218,6 +233,29 @@ _wb_cmd_update "" >"${WORK}/7.log" 2>&1
     && ok "'wb update' sets CORE_API_VERSION to what the running code provides" \
     || fail "CORE_API_VERSION is $(_workbench_core_api_version)"
 
+# ── 7b. __sync-continue picks up a held module it wasn't given (D154). ────
+# An older release synced alphaco before core and the gate held it; that
+# release passes only the modules after core.
+before_a="$(sha alphaco)"
+new_tag "${ALPHA_SRC}" v1.2.0
+workbench_module_conf_set alphaco HELD_CORE_API ">=99.0"
+_wb_cmd_sync_continue manual "0000000" widgetco >"${WORK}/7b.log" 2>&1
+[[ "$(sha alphaco)" != "${before_a}" && -z "$(workbench_module_conf_get alphaco HELD_CORE_API "")" ]] \
+    && ok "'wb __sync-continue' also syncs a held module it wasn't given, and clears the hold" \
+    || { fail "held alphaco: sha $(sha alphaco), HELD_CORE_API '$(workbench_module_conf_get alphaco HELD_CORE_API "")'"; cat "${WORK}/7b.log"; }
+
+# ── 7c. ...but not one whose sync is off. ─────────────────────────────────
+before_a="$(sha alphaco)"
+new_tag "${ALPHA_SRC}" v1.3.0
+workbench_module_conf_set alphaco HELD_CORE_API ">=99.0"
+workbench_module_conf_set alphaco SYNC_ENABLED false
+_wb_cmd_sync_continue manual "0000000" widgetco >"${WORK}/7c.log" 2>&1
+[[ "$(sha alphaco)" == "${before_a}" ]] \
+    && ok "'wb __sync-continue' leaves a held module alone when its sync is off" \
+    || fail "alphaco synced with its sync off"
+workbench_module_conf_set alphaco SYNC_ENABLED true
+workbench_module_conf_set alphaco HELD_CORE_API ""
+
 # ── 8. Through a 'current' link, the way an installed host runs (D135). ────
 # ~/.local/bin/wb points at <core>/current/bin/wb, so a running wb's WB_ROOT is
 # the logical <core>/current. Core's sync swaps that link to the new snapshot,
@@ -243,13 +281,16 @@ LINK_ENV=(HOME="${LINKED}/home" XDG_DATA_HOME="${LINKED}/data" XDG_CONFIG_HOME="
     export HOME="${LINKED}/home" XDG_DATA_HOME="${LINKED}/data" XDG_CONFIG_HOME="${LINKED}/config"
     make_repo "${LINKED}/core-src" "${LINKED}/core.git" true
     make_repo "${LINKED}/widget-src" "${LINKED}/widget.git" false
+    make_repo "${LINKED}/alpha-src" "${LINKED}/alpha.git" false
     setup_module core "${LINKED}/core.git"
     setup_module widgetco "${LINKED}/widget.git"
+    setup_module alphaco "${LINKED}/alpha.git"
     _workbench_ensure_version_file
     _workbench_scheduler_conf_set SCHEDULER_ENABLED true
     _workbench_scheduler_conf_set RELEASE_COOLDOWN_DAYS 0
     workbench_sync_module core setup
     workbench_sync_module widgetco setup
+    workbench_sync_module alphaco setup
     install_real_release
     ln -s "$(workbench_module_current_dir core)/bin/wb" "${HOME}/.local/bin/wb"
 ) >"${LINKED}/setup.log" 2>&1
@@ -265,7 +306,7 @@ rc=$?
 [[ "$(sha_in_linked core)" != "${before_c}" ]] \
     && ok "through the link: core was updated to the new release" \
     || { fail "through the link: core didn't update"; cat "${LINKED}/8.log" "${LINKED}/setup.log"; }
-[[ "$(cat "${LINKED}/calls")" == "__sync-continue manual ${before_c} widgetco" ]] \
+[[ "$(cat "${LINKED}/calls")" == "__sync-continue manual ${before_c} alphaco widgetco" ]] \
     && ok "through the link: 'wb update' hands the remaining modules to the new release's wb" \
     || { fail "through the link: handoff call '$(cat "${LINKED}/calls")' (rc ${rc})"; cat "${LINKED}/8.log"; }
 [[ "$(sha_in_linked widgetco)" == "${before_w}" ]] \

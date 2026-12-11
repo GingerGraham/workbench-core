@@ -799,17 +799,43 @@ _wb_core_next_wb() {
     printf '%s\n' "${next}"
 }
 
+# _wb_core_first <module>...
+# Prints the names given, one per line: core first when it is among them,
+# then the rest in the order given (docs/decisions-log.md D154). The module
+# lists are sorted alphabetically, so without this, ai, awsconfd, cloud and
+# containers sync before core.
+_wb_core_first() {
+    local m
+    for m in "$@"; do
+        [[ "${m}" == "core" ]] && printf '%s\n' "${m}"
+    done
+    for m in "$@"; do
+        [[ "${m}" == "core" ]] || printf '%s\n' "${m}"
+    done
+    return 0
+}
+
 # _wb_sync_modules <reason> <core-sha-before> <module>...
-# Syncs each module in the order given, isolated as workbench_sync_all
-# does, then marks the cadence. core is module zero, first in registered
-# order: when its sync brings in different code, this process stops and
-# the new release's wb syncs the rest ('wb __sync-continue'). Without that,
-# a module needing the new release's Core API would be synced by the old
-# one — its shell content refused, its layers unknown to the deploy code —
-# and never revisited, since its RESOLVED_SHA has moved.
+# Syncs each module, isolated as workbench_sync_all does, then marks the
+# cadence. core is module zero and always goes first, whatever order the
+# caller passed (D154): when its sync brings in different code, this
+# process stops and the new release's wb syncs the rest ('wb
+# __sync-continue'). Without that, a module needing the new release's Core
+# API would be synced by the old one — held by the Core API gate (D91), or
+# deployed by code that doesn't know its layers — and not revisited until
+# the next sync.
 _wb_sync_modules() {
     local reason="$1" before="$2" m next
     shift 2
+    # Only with two or more names: under bash 3.2 and 'set -u', expanding
+    # an empty array is an "unbound variable" error.
+    if [[ $# -gt 1 ]]; then
+        local -a ordered=()
+        while IFS= read -r m; do
+            [[ -n "${m}" ]] && ordered+=("${m}")
+        done < <(_wb_core_first "$@")
+        set -- "${ordered[@]}"
+    fi
     # D36: CORE_API_VERSION states what the running code provides; set it
     # before anything is rendered against it, not only at the next apply.
     _workbench_sync_version_facts
@@ -834,9 +860,21 @@ _wb_sync_modules() {
 # command — the remaining modules, then what 'wb update' (reason manual)
 # or 'wb sync run-if-due' (scheduled) does after its sync. Kept stable
 # across releases: every later release must accept these arguments.
+#
+# It also syncs every syncable module still held for a newer Core API (D91)
+# that isn't already in the list (D154). A release from before D154 synced
+# modules alphabetically, so some ran before core, on the old Core API, and
+# were held, and that release doesn't pass them on. A module whose sync is
+# off stays as it is.
 _wb_cmd_sync_continue() {
-    local reason="${1:-manual}" before="${2:-}"
+    local reason="${1:-manual}" before="${2:-}" m
     shift 2 || true
+    while IFS= read -r m; do
+        [[ -z "${m}" || "${m}" == "core" ]] && continue
+        [[ -n "$(workbench_module_conf_get "${m}" HELD_CORE_API "")" ]] || continue
+        case " $* " in *" ${m} "*) continue ;; esac
+        set -- "$@" "${m}"
+    done < <(workbench_list_syncable_modules)
     _wb_sync_modules "${reason}" "${before}" "$@"
     if [[ "${reason}" == "scheduled" ]]; then
         _wb_maybe_reconverge_core "${before}" true
@@ -1114,7 +1152,7 @@ _wb_cmd_status() {
         # D91: a newer release this host's Core API can't run yet.
         held_core_api="$(workbench_module_conf_get "${name}" HELD_CORE_API "")"
         if [[ -n "${held_core_api}" ]]; then
-            printf "  %s held: needs Core API %s — run 'wb update core'\n" "${name}" "${held_core_api}"
+            printf "  %s held: needs Core API %s — run 'wb update'\n" "${name}" "${held_core_api}"
         fi
         # D137: background services, only for a module that declares any.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
@@ -4108,6 +4146,10 @@ Your files are never overwritten: a file you edited stays yours, and a
 linked file with local changes is held at its current version. Run from a
 terminal, 'wb update' then asks about anything waiting on you (the same
 prompt as 'wb files resolve'); the scheduled timer never asks.
+
+With no <name>, core is updated first. If core changed, the new release
+updates the other modules, so a module that needs the new core moves on in
+the same run — no separate 'wb update core' first.
 
 Updating 'core' specifically also detects whether core's resolved commit
 actually changed and, if so, automatically re-runs the same host-level

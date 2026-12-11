@@ -844,7 +844,7 @@ workbench_sync_module() {
         if [[ -n "${new_core_api}" ]] && command -v _workbench_core_api_version &>/dev/null; then
             running_api="$(_workbench_core_api_version)"
             if [[ -n "${running_api}" ]] && ! _wb_version_satisfies "${running_api}" "${new_core_api}"; then
-                log_error "${name}: ${ref_label} (${shortsha}) needs Core API '${new_core_api}', this host has ${running_api} — staying on the current release until workbench-core is updated ('wb update core')"
+                log_error "${name}: ${ref_label} (${shortsha}) needs Core API '${new_core_api}', this host has ${running_api} — staying on the current release until workbench-core is updated ('wb update')"
                 workbench_module_conf_set "${name}" HELD_CORE_API "${new_core_api}"
                 return 1
             fi
