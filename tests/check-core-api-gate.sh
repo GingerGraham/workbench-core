@@ -137,7 +137,7 @@ else
 fi
 
 STATUS_OUT="$(_wb_cmd_status 2>&1)"
-if printf '%s\n' "${STATUS_OUT}" | grep -q "gate-mod held: needs Core API >=9.0 <10.0 — run 'wb update core'"; then
+if printf '%s\n' "${STATUS_OUT}" | grep -q "gate-mod held: needs Core API >=9.0 <10.0 — run 'wb update'"; then
     ok "'wb status' shows the held line"
 else
     fail "'wb status' does not show the held line"

@@ -16,7 +16,7 @@ In the examples, `<name>` is a module name as `wb status` shows it, such as `git
 
 Shows every module you have, what version it follows, and whether its updates and shell code are turned on. It only reads; it never changes anything.
 
-The first line shows your workbench-core release and its Core API level. Modules state which Core API levels they work with. When a module's newest release needs a later level than yours, its row is followed by a `held` line, and `wb update core` fixes it.
+The first line shows your workbench-core release and its Core API level. Modules state which Core API levels they work with. When a module's newest release needs a later level than yours, its row is followed by a `held` line. `wb update` fixes it: it updates core first, then the module.
 
 ```sh
 wb status
@@ -48,6 +48,8 @@ wb update shell      # one module
 Your own edits to config files are never overwritten. If something needs your decision, `wb update` asks.
 
 Modules with updates turned off (`wb sync disable`) are skipped by a bare `wb update`, but `wb update <name>` still updates them.
+
+Core is always updated first. If a new core release arrived, that release updates the rest of your modules, so a module that needs it moves on in the same run.
 
 ### `wb functions`
 
@@ -343,7 +345,7 @@ wb reload
 
 ### `wb version`
 
-Shows which version of workbench you have, its Core API level, and the version of each script it loaded. A module that needs a later Core API level than yours stays on its current release until you run `wb update core`.
+Shows which version of workbench you have, its Core API level, and the version of each script it loaded. A module that needs a later Core API level than yours stays on its current release until core is updated. `wb update` does both.
 
 ```sh
 wb version
