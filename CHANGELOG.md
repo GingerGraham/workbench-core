@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.5] - 2026-12-11
+
 ### Fixed
 
 - **`wb update` brings everything up to date in one run.** Modules whose
