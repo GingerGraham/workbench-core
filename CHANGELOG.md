@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Decisions log: Gitea's `gt` and Forgejo's `fj` as CLI-context CLIs in
+  workbench-git** (D153). Records the descriptor block, the `fj` shim for
+  its fixed login store, and why `fj`'s release binary is installed only
+  after a confirmation (it publishes no checksums). Shipped in
+  workbench-git v1.3.0.
+
 ## [2.37.4] - 2026-12-10
 
 ### Fixed
