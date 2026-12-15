@@ -22,6 +22,7 @@ The full field reference is the [manifest specification](https://github.com/Ging
 - [Writing for bash and zsh](#writing-for-bash-and-zsh)
 - [Keeping shell start clean](#keeping-shell-start-clean)
 - [Tab completion for your commands](#tab-completion-for-your-commands)
+- [Printing a table](#printing-a-table)
 - [Publishing module info and docs](#publishing-module-info-and-docs)
 - [Normalising the CPU architecture name](#normalising-the-cpu-architecture-name)
 - [Hooks](#hooks)
@@ -508,6 +509,33 @@ fi
 - Command names are letters, digits, `-` and `_`. Any other name makes the call return 2, and nothing is registered.
 - In zsh, a `compinit` that runs later, in the user's `.zshrc` or from a plugin manager, would normally drop the completion. Workbench puts it back before the next prompt.
 - Declare `core_api: ">=1.13 <2.0"`, and still guard the call with `command -v` as above. A host on an older core may keep loading your file after an update, and there it should load without completion, not print `command not found` at every shell start.
+
+## Printing a table
+
+`workbench_table` lays out a list of records for the terminal it's printed on. Print TAB-separated rows, header first, and pipe them into it:
+
+```bash
+# shell/notes.sh
+notes-list() {
+    {
+        printf '%s\t%s\t%s\n' NAME OWNER PATH
+        printf '%s\t%s\t%s\n' work graham "${HOME}/notes/work"
+        printf '%s\t%s\t%s\n' home graham "${HOME}/notes/home"
+    } | if command -v workbench_table >/dev/null 2>&1; then
+        workbench_table
+    else
+        column -t -s "$(printf '\t')"
+    fi
+}
+```
+
+- Each column is as wide as its longest cell, with two spaces between columns. A rule of dashes goes under each heading.
+- When the table is wider than the terminal, each row is printed as a block instead: the first cell on a line of its own, then one line per other cell, labelled with its heading in lower case. `--title-columns <n>` puts the first `<n>` cells on that line, joined with `/`.
+- When stdout isn't a terminal, the table is never folded, so `grep` and scripts always get one row per line. `--width <n>` sets the width yourself (`0` for no limit).
+- `--indent <n>` puts `<n>` spaces before every line.
+- A cell can't contain a TAB or a newline. Use `-` for an empty value: an empty cell is allowed, but a reader can't tell it from a missing one.
+- Don't use fixed `printf '%-20s'` widths for values whose length you don't control, such as email addresses, paths or hostnames. A value longer than its width pushes every column after it out of line.
+- Declare `core_api: ">=1.16 <2.0"`, and still guard the call with `command -v` as above, falling back to `column -t`. A host on an older core may keep loading your file after an update.
 
 ## Publishing module info and docs
 

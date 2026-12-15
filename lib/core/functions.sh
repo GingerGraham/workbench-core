@@ -200,6 +200,139 @@ workbench_port_pick() {
     return 1
 }
 
+# ── Tables (docs/decisions-log.md D158) ───────────────────────────────────
+# workbench_table [--indent <n>] [--title-columns <n>] [--width <n>]
+# Prints TAB-separated rows from stdin as an aligned table. The first row
+# is the header; a rule of dashes goes under each heading. Each column is
+# as wide as its longest cell, with two spaces between columns, and the
+# last column is never padded.
+#
+# When the table is wider than the terminal, each row is printed as a
+# block instead, so nothing wraps into the next column:
+#
+#     personal/github
+#       email        34165628+GingerGraham@users.noreply.github.com
+#       signing key  CE7A42D43F5974F3
+#
+# The block's first line is the row's first <n> cells (--title-columns,
+# default 1) joined with "/". Every other cell is a line of its own,
+# labelled with its heading in lower case. Blocks are separated by a blank
+# line.
+#
+# --width <n> sets the width to fit; 0 means no limit, so the table layout
+# is always used. Without it, the width is the terminal's when stdout is a
+# terminal (stty size on /dev/tty, then $COLUMNS, then 80), and no limit
+# when stdout is a pipe or a file: a script or grep always gets the table.
+# --indent <n> puts <n> spaces before every line, and counts toward the
+# width.
+#
+# Widths are counted in characters by awk. gawk in a UTF-8 locale counts
+# a multibyte character as one; mawk and BSD awk count its bytes, which
+# pads a little more but never misaligns ASCII. A cell must not contain
+# a TAB or a newline. Returns 2 for an unknown option or a bad number.
+workbench_table() {
+    local _wbt_indent=0 _wbt_titles=1 _wbt_width="" _wbt_size _wbt_n
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --indent|--title-columns|--width)
+                _wbt_n="${2:-}"
+                case "${_wbt_n}" in
+                    ''|*[!0123456789]*)
+                        log_error "workbench_table: $1 needs a number (got '${_wbt_n}')"
+                        return 2
+                        ;;
+                esac
+                case "$1" in
+                    --indent)        _wbt_indent="${_wbt_n}" ;;
+                    --title-columns) _wbt_titles="${_wbt_n}" ;;
+                    --width)         _wbt_width="${_wbt_n}" ;;
+                esac
+                shift 2
+                ;;
+            *)
+                log_error "workbench_table: unknown option '$1'"
+                return 2
+                ;;
+        esac
+    done
+
+    if [ -z "${_wbt_width}" ]; then
+        _wbt_width=0
+        if [ -t 1 ]; then
+            _wbt_size="$(stty size </dev/tty 2>/dev/null)"
+            _wbt_n="${_wbt_size#* }"
+            case "${_wbt_n}" in
+                ''|*[!0123456789]*) _wbt_n="${COLUMNS:-80}" ;;
+            esac
+            case "${_wbt_n}" in
+                ''|*[!0123456789]*) _wbt_n=80 ;;
+            esac
+            _wbt_width="${_wbt_n}"
+        fi
+    fi
+
+    awk -F '\t' -v width="${_wbt_width}" -v indent="${_wbt_indent}" \
+        -v titles="${_wbt_titles}" '
+        {
+            rows = NR
+            if (NF > cols) cols = NF
+            for (i = 1; i <= NF; i++) {
+                cell[NR, i] = $i
+                if (length($i) > w[i]) w[i] = length($i)
+            }
+        }
+        END {
+            if (rows == 0) exit 0
+            pad = sprintf("%" indent "s", "")
+            total = indent
+            for (i = 1; i <= cols; i++) total += w[i] + (i < cols ? 2 : 0)
+            if (width > 0 && total > width && rows > 1 && cols > titles) {
+                blocks()
+            } else {
+                table()
+            }
+        }
+        function line(r, i, out) {
+            out = pad
+            for (i = 1; i <= cols; i++) {
+                if (i < cols) out = out sprintf("%-" w[i] "s  ", cell[r, i])
+                else out = out cell[r, i]
+            }
+            sub(/ +$/, "", out)
+            return out
+        }
+        function table(r, i, out, dashes) {
+            print line(1)
+            out = pad
+            for (i = 1; i <= cols; i++) {
+                dashes = cell[1, i]
+                gsub(/./, "-", dashes)
+                if (i < cols) out = out sprintf("%-" w[i] "s  ", dashes)
+                else out = out dashes
+            }
+            sub(/ +$/, "", out)
+            print out
+            for (r = 2; r <= rows; r++) print line(r)
+        }
+        function blocks(r, i, t, label, lw, title) {
+            if (titles < 1) titles = 1
+            lw = 0
+            for (i = titles + 1; i <= cols; i++) {
+                label[i] = tolower(cell[1, i])
+                if (length(label[i]) > lw) lw = length(label[i])
+            }
+            for (r = 2; r <= rows; r++) {
+                if (r > 2) print ""
+                title = cell[r, 1]
+                for (t = 2; t <= titles; t++) title = title "/" cell[r, t]
+                print pad title
+                for (i = titles + 1; i <= cols; i++) {
+                    printf "%s  %-" lw "s  %s\n", pad, label[i], cell[r, i]
+                }
+            }
+        }'
+}
+
 # ── Completion registration (docs/decisions-log.md D132) ──────────────────
 # workbench_complete <provider> <command>... — tab completion for module
 # commands, in bash and zsh, from one provider function the module writes in
