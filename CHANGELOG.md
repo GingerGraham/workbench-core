@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.7] - 2026-12-15
+
 ### Fixed
 
 - **Loop variables are declared once, before the loop.** Five functions
