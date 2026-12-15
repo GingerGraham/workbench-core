@@ -61,6 +61,24 @@ once core's own `core`-tier registration is sourced:
   not in `<taken>`; when every port in the range is used it logs an error
   and returns 1; a non-numeric `<base>` returns 2. **New in
   `CORE_API_VERSION` 1.12.**
+- `workbench_table [--indent <n>] [--title-columns <n>] [--width <n>]` —
+  prints TAB-separated rows from stdin, header first, as an aligned table:
+  each column as wide as its longest cell, two spaces apart, a rule of
+  dashes under each heading, the last column never padded, and no line
+  ending in a space. When the table is wider than the width, each row is
+  printed as a block instead: the first `<n>` cells (`--title-columns`,
+  default 1) joined with `/` on one line, then one line per other cell,
+  `  <heading in lower case>  <value>`, blocks separated by a blank line.
+  The width is `--width` when given (`0` is no limit); otherwise the
+  terminal's when stdout is a terminal (`stty size` on `/dev/tty`, then
+  `$COLUMNS`, then 80), and no limit when it isn't, so output that is
+  piped or captured is always the table. `--indent` prefixes every line
+  with `<n>` spaces and counts toward the width. Widths are counted by
+  `awk`'s `length()`: characters in gawk with a UTF-8 locale, bytes in
+  mawk and BSD awk. No input prints nothing and returns 0; an unknown
+  option or a non-numeric value returns 2. A cell must not contain a TAB
+  or a newline. **New in `CORE_API_VERSION` 1.16** (docs/decisions-log.md
+  D158).
 - `workbench_complete <provider> <command>...` — tab completion for a
   module's commands, in bash and zsh, from one provider function written in
   plain shell. Core calls `<provider> <index> <word0> <word1> ...`: `<word0>`
@@ -210,7 +228,9 @@ Node.js the distro has. Modules that call `workbench_alias_define` declare
 `core_api: ">=1.10 <2.0"`: on an older core the function doesn't exist, so
 the alias is never defined. Modules that call `workbench_port_in_use` or
 `workbench_port_pick` declare `core_api: ">=1.12 <2.0"`. Modules that call
-`workbench_complete` declare `core_api: ">=1.13 <2.0"`.
+`workbench_complete` declare `core_api: ">=1.13 <2.0"`. Modules that call
+`workbench_table` declare `core_api: ">=1.16 <2.0"`, and guard the call
+with `command -v`, falling back to `column -t`.
 
 ## Install-helper functions (`lib/core/installers-common.sh`)
 
