@@ -4,20 +4,6 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
-## [2.38.0] - 2026-12-15
-
-### Added
-
-- **`workbench_table`, a helper for printing tables.** It takes
-  TAB-separated rows on stdin, header first, and sizes each column to its
-  longest value. When the table is wider than the terminal, each row prints
-  as a short block instead, so long values such as email addresses no
-  longer push the columns out of line. Piped or redirected output is always
-  the table, one row per line. Modules that call it declare
-  `core_api: ">=1.16 <2.0"` and fall back to `column -t`. See
-  `docs/decisions-log.md` D158 and "Printing a table" in the module
-  authoring guide.
-
 ### Changed
 
 - **Test checks no longer fail at random on slow runners.** About 180 checks
@@ -38,6 +24,20 @@ All notable changes to `workbench-core` are documented here.
   was still finishing. On macOS CI that once ended in "printf: write error:
   Interrupted system call". The list is now read in full and written once.
   Output is unchanged.
+
+## [2.38.0] - 2026-12-15
+
+### Added
+
+- **`workbench_table`, a helper for printing tables.** It takes
+  TAB-separated rows on stdin, header first, and sizes each column to its
+  longest value. When the table is wider than the terminal, each row prints
+  as a short block instead, so long values such as email addresses no
+  longer push the columns out of line. Piped or redirected output is always
+  the table, one row per line. Modules that call it declare
+  `core_api: ">=1.16 <2.0"` and fall back to `column -t`. See
+  `docs/decisions-log.md` D158 and "Printing a table" in the module
+  authoring guide.
 
 ## [2.37.7] - 2026-12-15
 
