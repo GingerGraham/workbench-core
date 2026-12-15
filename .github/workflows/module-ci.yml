@@ -112,6 +112,11 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Module tests exercise sourced shell code under zsh as well as bash
+      # (D157); macOS ships zsh, ubuntu runners don't.
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q zsh
       - name: Run this module's own tests/check-*.sh, if any
         shell: bash
         run: |
