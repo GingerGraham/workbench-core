@@ -4,6 +4,23 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Loop variables are declared once, before the loop.** Five functions
+  declared a `local` inside a loop body. Bash accepts that silently, but zsh
+  prints `name=value` for it on every pass after the first, which corrupts
+  any output that gets captured. The declarations now sit above their loops;
+  nothing else about those functions changes. A new check,
+  `tests/check-no-local-in-loop.sh`, fails on the pattern in core and in
+  every module repo. See `docs/decisions-log.md` D157.
+
+### Changed
+
+- **Module structural tests run with zsh available on Linux.** The reusable
+  `module-ci.yml` `structural-tests` job installs zsh on Ubuntu runners, so
+  a module's own `tests/check-*.sh` can exercise its sourced code under zsh
+  as well as bash (macOS runners already have it).
+
 ## [2.37.6] - 2026-12-15
 
 ### Fixed
