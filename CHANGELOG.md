@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.37.6] - 2026-12-15
+
 ### Fixed
 
 - **`wb functions` uses the full terminal width.** On Linux the lists were
