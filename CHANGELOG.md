@@ -16,6 +16,8 @@ All notable changes to `workbench-core` are documented here.
   `docs/decisions-log.md` D158 and "Printing a table" in the module
   authoring guide.
 
+## [2.37.7] - 2026-12-15
+
 ### Fixed
 
 - **Loop variables are declared once, before the loop.** Five functions
