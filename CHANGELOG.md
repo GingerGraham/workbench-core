@@ -4,6 +4,16 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb functions` uses the full terminal width.** On Linux the lists were
+  laid out for 80 columns whatever the terminal width, so a full-screen
+  terminal showed 2 columns where 5 or 6 fit. The built-in pager also
+  measured tab-padded lines too wide, so on a wide terminal its pages came
+  out about half full; they now fill the screen. A `COLUMNS` you set
+  yourself (`COLUMNS=100 wb functions`) is honoured. Piped or redirected
+  output is unchanged. See `docs/decisions-log.md` D155.
+
 ## [2.37.5] - 2026-12-11
 
 ### Fixed

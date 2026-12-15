@@ -163,7 +163,7 @@ _tabbed="$(printf '\t\t%070d' 0)"
 out="$(for _i in 1 2 3 4 5 6 7 8 9; do printf '%s\n' "${_tabbed}"; done | _WB_PAGER_SIZE="10 80" _WB_PAGER_INPUT="${_KEYS}" _wb_builtin_pager | _strip)"
 # shellcheck disable=SC2015
 [[ "$(printf '%s\n' "${out}" | grep -c -e "${_PROMPT}")" -eq 1 ]] \
-    && ok "tabs counted as 8 columns: wide tab-indented lines trigger a prompt" \
+    && ok "leading tabs expand to 8 columns each: wide tab-indented lines trigger a prompt" \
     || fail "tab-indented lines wider than the screen should trigger a prompt"
 
 out="$(printf '' | _WB_PAGER_SIZE="10 80" _WB_PAGER_INPUT="${_KEYS}" _wb_builtin_pager)"
@@ -171,6 +171,64 @@ out="$(printf '' | _WB_PAGER_SIZE="10 80" _WB_PAGER_INPUT="${_KEYS}" _wb_builtin
 [[ -z "${out}" ]] \
     && ok "empty input prints nothing (no unbound-array error under set -u)" \
     || fail "empty input should print nothing, got '${out}'"
+
+# ── Tab stops (D155) ─────────────────────────────────────────────────────────
+# column pads with tabs. A tab moves to the next multiple of 8, so a flat
+# 8 per tab overcounts and a wide multi-column line is paged as 2 rows.
+_wb_strip_sgr $'abc\tdef'
+# shellcheck disable=SC2015
+[[ "${#_WB_STRIPPED}" -eq 11 ]] \
+    && ok "a tab after 3 characters moves to column 8 (width 11, not 14)" \
+    || fail "expected width 11 for 'abc<TAB>def', got ${#_WB_STRIPPED}"
+
+_wb_strip_sgr $'abcdefgh\tx'
+# shellcheck disable=SC2015
+[[ "${#_WB_STRIPPED}" -eq 17 ]] \
+    && ok "a tab exactly on a tab stop moves a full 8 columns" \
+    || fail "expected width 17 for 'abcdefgh<TAB>x', got ${#_WB_STRIPPED}"
+
+_wb_strip_sgr $'\033[1mab\033[0m\tc\t\td'
+# shellcheck disable=SC2015
+[[ "${#_WB_STRIPPED}" -eq 25 ]] \
+    && ok "colour sequences are removed before tab stops are worked out" \
+    || fail "expected width 25 for coloured 'ab<TAB>c<TAB><TAB>d', got ${#_WB_STRIPPED}"
+
+# 9 lines of 'abcdefg<TAB>x' display 9 columns wide, so all 9 fit a
+# 10-row, 10-column screen. A flat 8 per tab measured 16 and paged them.
+out="$(for _i in 1 2 3 4 5 6 7 8 9; do printf 'abcdefg\tx\n'; done | _WB_PAGER_SIZE="10 10" _WB_PAGER_INPUT="${_KEYS}" _wb_builtin_pager | _strip)"
+# shellcheck disable=SC2015
+[[ "$(printf '%s\n' "${out}" | grep -c -e "${_PROMPT}")" -eq 0 ]] \
+    && ok "tab-padded lines that fit the width are not counted as wrapped" \
+    || fail "9 lines 9 columns wide should fit a 10x10 screen with no prompt"
+
+# ── _wb_export_columns (D155) ───────────────────────────────────────────────
+# Bash 5 sets COLUMNS after an external command without exporting it, so
+# `column` (a child process) never saw it. Each case runs in a subshell
+# and checks what a child process sees.
+out="$(unset COLUMNS; _WB_PAGER_SIZE="40 200" _wb_export_columns ""; bash -c 'printf "%s" "${COLUMNS:-unset}"')"
+# shellcheck disable=SC2015
+[[ "${out}" == "200" ]] \
+    && ok "terminal width is exported to child processes" \
+    || fail "expected exported COLUMNS=200, got '${out}'"
+
+# shellcheck disable=SC2030,SC2031  # subshell-local on purpose
+out="$(export -n COLUMNS 2>/dev/null; COLUMNS=80; _WB_PAGER_SIZE="40 200" _wb_export_columns ""; bash -c 'printf "%s" "${COLUMNS:-unset}"')"
+# shellcheck disable=SC2015
+[[ "${out}" == "200" ]] \
+    && ok "an unexported COLUMNS set by bash is replaced and exported" \
+    || fail "expected exported COLUMNS=200 over unexported 80, got '${out}'"
+
+out="$(unset COLUMNS; _WB_PAGER_SIZE="40 200" _wb_export_columns "120"; bash -c 'printf "%s" "${COLUMNS:-unset}"')"
+# shellcheck disable=SC2015
+[[ "${out}" == "120" ]] \
+    && ok "a COLUMNS passed in by the caller wins" \
+    || fail "expected caller's COLUMNS=120, got '${out}'"
+
+out="$(unset COLUMNS; _WB_PAGER_SIZE="40 200" _wb_export_columns "wide"; bash -c 'printf "%s" "${COLUMNS:-unset}"')"
+# shellcheck disable=SC2015
+[[ "${out}" == "200" ]] \
+    && ok "a non-numeric caller COLUMNS is ignored" \
+    || fail "expected COLUMNS=200 for non-numeric caller value, got '${out}'"
 
 rm -f "${_KEYS}"
 

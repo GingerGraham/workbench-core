@@ -8,6 +8,13 @@
 # timer).
 set -uo pipefail
 
+# A COLUMNS the caller passed in, captured before anything else runs.
+# Bash 5 sets COLUMNS itself after the first external command finishes
+# (checkwinsize is on by default, in scripts too) without exporting it, so
+# from here on "is COLUMNS set?" can't tell a caller's value from bash's
+# own. Read by `wb functions` (D73, D155).
+_WB_CALLER_COLUMNS="${COLUMNS:-}"
+
 # `bin/wb` is now reached via `~/.local/bin/wb`, a symlink to this file
 # inside `core/current/bin/` (bin/wb's own _wb_link_cli_bin, called from `wb
 # install`/`wb apply` — docs/decisions-log.md D19). `dirname "${BASH_SOURCE[0]}"`
@@ -1254,23 +1261,18 @@ _wb_cmd_functions() {
     done
     _wb_availability_timeout_reset
 
+    # column (util-linux and BSD/macOS alike) measures its own stdout, then
+    # reads $COLUMNS, then uses 80. Its stdout is a pipe here (the pager on
+    # the right, or `| sed` for the indented "available once tooling is
+    # installed" block), so it needs COLUMNS exported with the real width,
+    # in both branches (D73, D155). A COLUMNS the caller passed in wins.
+    if [[ -t 1 ]]; then
+        _wb_export_columns "${_WB_CALLER_COLUMNS:-}"
+    fi
+
     if [[ "${_wb_fn_no_pager}" == "true" ]]; then
         _wb_cmd_functions_impl "$@"
     else
-        # column (util-linux and BSD/macOS alike, docs/decisions-log.md
-        # D73) falls back to $COLUMNS, then a fixed default, once its own
-        # stdout isn't a tty — which is exactly what _wb_cmd_functions_impl's
-        # stdout becomes the moment it's the left side of this pipe, even
-        # though fd 1 genuinely is a real terminal one level up. Snapshot
-        # the real width here, before that pipe exists, and export it so
-        # column picks up the true width instead of silently collapsing to
-        # a narrow default — but only when the caller hasn't already set
-        # COLUMNS themselves, which always wins.
-        if [[ -t 1 ]] && [[ -z "${COLUMNS:-}" ]]; then
-            local _wb_fn_cols
-            _wb_fn_cols="$(tput cols 2>/dev/null)"
-            [[ -n "${_wb_fn_cols}" ]] && export COLUMNS="${_wb_fn_cols}"
-        fi
         _wb_cmd_functions_impl "$@" | _wb_maybe_page
     fi
 }
