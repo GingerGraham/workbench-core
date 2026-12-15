@@ -211,10 +211,9 @@ workbench_ssh_bootstrap_module() {
 # name it acted on, and — for any key newly generated — the public key
 # content, so `wb install` can show the "add this deploy key" instructions.
 workbench_ssh_bootstrap_all() {
-    local name acted_any=false
+    local name acted_any=false private
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
-        local private
         private="$(workbench_module_conf_get "${name}" PRIVATE false)"
         [[ "${private}" == "true" ]] || continue
         acted_any=true

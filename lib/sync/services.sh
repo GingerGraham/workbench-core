@@ -442,7 +442,8 @@ _wb_services_apply() {
     local base installed_new="" declared_bases="" ops="" reload="false"
     local old_installed old_base gone
     local svc_file path_file st_svc st_path content rc changed had_svc op
-    local -a argv
+    local -a argv more
+    local plist out
     cur="$(workbench_module_current_dir "${module}")"
     platform="$(_wb_services_platform)"
     old_installed="$(workbench_module_conf_get "${module}" SERVICES_INSTALLED "")"
@@ -487,7 +488,6 @@ _wb_services_apply() {
         base="$(_wb_services_base "${module}" "${name}")"
         argv=("${argv0}")
         if [[ -n "${rest}" ]]; then
-            local -a more
             IFS='|' read -r -a more <<< "${rest}"
             argv=("${argv0}" "${more[@]}")
         fi
@@ -580,7 +580,6 @@ _wb_services_apply() {
             login)   _wb_services_systemctl "${module}" enable "${base}.service" || true ;;
             nologin) systemctl --user disable "${base}.service" &>/dev/null || true ;;
             load)
-                local plist out
                 plist="$(_wb_services_agents_dir)/${base}.plist"
                 launchctl list "${base}" &>/dev/null && launchctl unload "${plist}" &>/dev/null
                 if out="$(launchctl load -w "${plist}" 2>&1)"; then

@@ -95,14 +95,13 @@ _wb_semver_cmp() {
 # only (_wb_semver_is_clean_tag), and prints the highest. Prints nothing
 # (empty output, exit 0) if no candidate tag was clean.
 _wb_semver_highest() {
-    local tag best=""
+    local tag best="" cmp
     while IFS= read -r tag; do
         [[ -z "${tag}" ]] && continue
         _wb_semver_is_clean_tag "${tag}" || continue
         if [[ -z "${best}" ]]; then
             best="${tag}"
         else
-            local cmp
             cmp="$(_wb_semver_cmp "${tag}" "${best}")"
             [[ "${cmp}" == "1" ]] && best="${tag}"
         fi

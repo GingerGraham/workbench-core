@@ -233,7 +233,7 @@ workbench_resolve_tag_ls_remote() {
 # the no-git path to GitHub's codeload specifically; the private path has no
 # such constraint).
 workbench_resolve_latest_tag_ls_remote() {
-    local url="$1" out best_tag="" best_sha="" sha ref tag cmp
+    local url="$1" out best_tag="" best_sha="" sha ref tag cmp next_ref next_sha
     out="$(git ls-remote --tags "${url}" 2>/dev/null)" || return 1
     [[ -z "${out}" ]] && return 1
 
@@ -256,7 +256,6 @@ workbench_resolve_latest_tag_ls_remote() {
 
         # If the very next line peels this same tag, prefer its sha.
         if [[ $((i + 1)) -lt ${#lines[@]} ]]; then
-            local next_ref next_sha
             next_ref="$(awk '{print $2}' <<< "${lines[$((i + 1))]}")"
             if [[ "${next_ref}" == "refs/tags/${tag}^{}" ]]; then
                 next_sha="$(awk '{print $1}' <<< "${lines[$((i + 1))]}")"
