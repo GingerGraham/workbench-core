@@ -79,15 +79,15 @@ workbench_cmd_add plain-mod "${BARE_PLAIN}" --private >/tmp/wb-module-info-add-p
 # ── 2. info on a module with no info: block still prints core-tracked facts,
 #    and shows "not published yet" for description. ─────────────────────────
 INFO_PLAIN="$(_wb_cmd_module_info plain-mod 2>&1)"
-if echo "${INFO_PLAIN}" | grep -q "Repository:" \
-    && echo "${INFO_PLAIN}" | grep -q "Tracking:" \
-    && echo "${INFO_PLAIN}" | grep -q "Registered:"; then
+if grep -q "Repository:" <<< "${INFO_PLAIN}" \
+    && grep -q "Tracking:" <<< "${INFO_PLAIN}" \
+    && grep -q "Registered:" <<< "${INFO_PLAIN}"; then
     ok "'wb module info' on a module with no info: block still prints repository/tracking/registration facts"
 else
     fail "'wb module info' did not print expected core-tracked facts"
     echo "${INFO_PLAIN}"
 fi
-if echo "${INFO_PLAIN}" | grep -qi "not published yet"; then
+if grep -qi "not published yet" <<< "${INFO_PLAIN}"; then
     ok "'wb module info' shows a 'not published yet' line for description, not blank or an error"
 else
     fail "'wb module info' did not show the 'not published yet' description line"
@@ -126,7 +126,7 @@ workbench_cmd_add info-mod "${BARE_INFO}" --private >/tmp/wb-module-info-add-inf
 # ── 3. info.description is shown even with no core_api declared at all —
 #    info: is read independently of the register: core_api gate. ───────────
 INFO_MOD="$(_wb_cmd_module_info info-mod 2>&1)"
-if echo "${INFO_MOD}" | grep -q "AWS config helpers and credential rotation"; then
+if grep -q "AWS config helpers and credential rotation" <<< "${INFO_MOD}"; then
     ok "'wb module info' shows info.description even with no core_api declared (independent of the register: gate)"
 else
     fail "'wb module info' did not show the published description"
@@ -135,8 +135,8 @@ fi
 
 # ── 4. docs on a module with a HELP.md prints it verbatim, naming the source.
 DOCS_INFO="$(_wb_cmd_module_docs info-mod 2>&1)"
-if echo "${DOCS_INFO}" | grep -q "HELP.md" \
-    && echo "${DOCS_INFO}" | grep -q "Full documentation for info-mod."; then
+if grep -q "HELP.md" <<< "${DOCS_INFO}" \
+    && grep -q "Full documentation for info-mod." <<< "${DOCS_INFO}"; then
     ok "'wb module docs' on a module with HELP.md prints it verbatim, naming HELP.md as the source"
 else
     fail "'wb module docs' did not print HELP.md content as expected"
@@ -171,8 +171,8 @@ workbench_cmd_add readme-mod "${BARE_README}" --private >/tmp/wb-module-info-add
 
 # ── 5. docs on a module with no HELP.md but a README.md falls back to it. ──
 DOCS_README="$(_wb_cmd_module_docs readme-mod 2>&1)"
-if echo "${DOCS_README}" | grep -q "README.md" \
-    && echo "${DOCS_README}" | grep -q "This is the readme fallback content."; then
+if grep -q "README.md" <<< "${DOCS_README}" \
+    && grep -q "This is the readme fallback content." <<< "${DOCS_README}"; then
     ok "'wb module docs' falls back to README.md when no HELP.md is present"
 else
     fail "'wb module docs' did not fall back to README.md as expected"
@@ -188,8 +188,8 @@ if [[ "${DOCS_PLAIN_RC}" -eq 0 ]]; then
 else
     fail "'wb module docs' on a module with no docs exited non-zero (${DOCS_PLAIN_RC})"
 fi
-if echo "${DOCS_PLAIN}" | grep -qi "hasn't published additional documentation" \
-    && echo "${DOCS_PLAIN}" | grep -q "${BARE_PLAIN}"; then
+if grep -qi "hasn't published additional documentation" <<< "${DOCS_PLAIN}" \
+    && grep -q "${BARE_PLAIN}" <<< "${DOCS_PLAIN}"; then
     ok "'wb module docs' with no docs published prints the friendly pointer including the module's REPO_URL"
 else
     fail "'wb module docs' with no docs did not print the expected friendly pointer"

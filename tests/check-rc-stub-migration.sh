@@ -197,8 +197,8 @@ WARN_OUT="$(
         PATH="${PATH}" \
         bash -i -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
 )"
-if printf '%s\n' "${WARN_OUT}" | grep -q "Shell rc migration pending" \
-    && printf '%s\n' "${WARN_OUT}" | grep -q "rc-stub-.bashrc.090000"; then
+if grep -q "Shell rc migration pending" <<< "${WARN_OUT}" \
+    && grep -q "rc-stub-.bashrc.090000" <<< "${WARN_OUT}"; then
     ok "the persistent migration warning fires in an interactive shell and names the specific backup file"
 else
     fail "expected the migration warning naming the backup file, got:"
@@ -218,7 +218,7 @@ WARN_OUT_NONINTERACTIVE="$(
         PATH="${PATH}" \
         bash -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
 )"
-if ! printf '%s\n' "${WARN_OUT_NONINTERACTIVE}" | grep -q "Shell rc migration pending"; then
+if ! grep -q "Shell rc migration pending" <<< "${WARN_OUT_NONINTERACTIVE}"; then
     ok "the migration warning is suppressed in a non-interactive shell"
 else
     fail "the migration warning fired in a non-interactive shell — this leaks onto stderr for scripts/ssh/zsh -c"
@@ -226,7 +226,7 @@ fi
 
 # ── 6c. D110: acknowledging a backup silences the warning for it, and the
 #    backup stays on disk. The warning prints the exact command. ───────────
-if printf '%s\n' "${WARN_OUT}" | grep -qF "touch '${BACKUP_ROOT}/2026-01-01/0900/rc-stub-.bashrc.090000.acknowledged'"; then
+if grep -qF "touch '${BACKUP_ROOT}/2026-01-01/0900/rc-stub-.bashrc.090000.acknowledged'" <<< "${WARN_OUT}"; then
     ok "the warning prints the exact command that acknowledges the backup"
 else
     fail "the warning did not print the touch command for the backup:"
@@ -242,7 +242,7 @@ WARN_OUT_ACK="$(
         PATH="${PATH}" \
         bash -i -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
 )"
-if ! printf '%s\n' "${WARN_OUT_ACK}" | grep -q "Shell rc migration pending"; then
+if ! grep -q "Shell rc migration pending" <<< "${WARN_OUT_ACK}"; then
     ok "an acknowledged backup no longer triggers the migration warning"
 else
     fail "the warning still fired for an acknowledged backup:"
@@ -268,9 +268,9 @@ WARN_OUT_NEW="$(
         PATH="${PATH}" \
         bash -i -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
 )"
-if printf '%s\n' "${WARN_OUT_NEW}" | grep -q "Shell rc migration pending" \
-    && printf '%s\n' "${WARN_OUT_NEW}" | grep -q "rc-stub-.zshrc.090000" \
-    && ! printf '%s\n' "${WARN_OUT_NEW}" | grep -q "rc-stub-.bashrc.090000"; then
+if grep -q "Shell rc migration pending" <<< "${WARN_OUT_NEW}" \
+    && grep -q "rc-stub-.zshrc.090000" <<< "${WARN_OUT_NEW}" \
+    && ! grep -q "rc-stub-.bashrc.090000" <<< "${WARN_OUT_NEW}"; then
     ok "a new backup warns again, naming only the new one"
 else
     fail "expected a warning for the new backup only, got:"
@@ -287,7 +287,7 @@ WARN_OUT2="$(
         PATH="${PATH}" \
         bash -i -c "source '${REPO_ROOT}/lib/loader.sh'" 2>&1
 )"
-if ! printf '%s\n' "${WARN_OUT2}" | grep -q "Shell rc migration pending"; then
+if ! grep -q "Shell rc migration pending" <<< "${WARN_OUT2}"; then
     ok "removing the rc-stub-tagged backup clears the warning on the next shell start"
 else
     fail "the migration warning still fired after the backup was removed"

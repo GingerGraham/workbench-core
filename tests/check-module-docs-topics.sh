@@ -64,14 +64,14 @@ workbench_cmd_add fx "${BARE}" --private >"${WORK}/add.log" 2>&1
 
 # ── 1. No topic: the README, then the topic list (Bad and A not in it). ────
 OUT="$(_wb_cmd_module_docs fx 2>&1)"
-if printf '%s\n' "${OUT}" | grep -q 'FX-README-BODY' \
-    && printf '%s\n' "${OUT}" | grep -q '^More from fx: wb module docs fx <topic>, with <topic> one of: alpha b-two$'; then
+if grep -q 'FX-README-BODY' <<< "${OUT}" \
+    && grep -q '^More from fx: wb module docs fx <topic>, with <topic> one of: alpha b-two$' <<< "${OUT}"; then
     ok "'wb module docs fx' shows the README, then lists the topics alpha and b-two"
 else
     fail "'wb module docs fx' didn't show the README and the topic list"
     printf '%s\n' "${OUT}"
 fi
-if printf '%s\n' "${OUT}" | grep -q 'Bad\|UPPER-A\| A '; then
+if grep -q 'Bad\|UPPER-A\| A ' <<< "${OUT}"; then
     fail "'wb module docs fx' listed a topic outside the naming rule"
 else
     ok "'wb module docs fx' doesn't list Bad or A"
@@ -79,8 +79,8 @@ fi
 
 # ── 2. A topic. ─────────────────────────────────────────────────────────────
 OUT="$(_wb_cmd_module_docs fx alpha 2>&1)"
-if printf '%s\n' "${OUT}" | grep -q '^== fx: docs/alpha.md ==$' \
-    && printf '%s\n' "${OUT}" | grep -q 'ALPHA-BODY'; then
+if grep -q '^== fx: docs/alpha.md ==$' <<< "${OUT}" \
+    && grep -q 'ALPHA-BODY' <<< "${OUT}"; then
     ok "'wb module docs fx alpha' shows docs/alpha.md under its heading"
 else
     fail "'wb module docs fx alpha' didn't show docs/alpha.md"
@@ -90,8 +90,8 @@ fi
 # ── 3. An unknown topic: status 1, names it, lists the topics. ────────────
 OUT="$(_wb_cmd_module_docs fx nope 2>&1)"
 rc=$?
-if [[ "${rc}" -eq 1 ]] && printf '%s\n' "${OUT}" | grep -q "no 'nope' document" \
-    && printf '%s\n' "${OUT}" | grep -q "topics: alpha b-two"; then
+if [[ "${rc}" -eq 1 ]] && grep -q "no 'nope' document" <<< "${OUT}" \
+    && grep -q "topics: alpha b-two" <<< "${OUT}"; then
     ok "'wb module docs fx nope' fails with status 1, naming nope and listing the topics"
 else
     fail "'wb module docs fx nope' — rc=${rc}, output: ${OUT}"
@@ -101,7 +101,7 @@ fi
 for bad in ../README .hidden A a/b Bad; do
     OUT="$(_wb_cmd_module_docs fx "${bad}" 2>&1)"
     rc=$?
-    if [[ "${rc}" -eq 1 ]] && ! printf '%s\n' "${OUT}" | grep -q 'BODY'; then
+    if [[ "${rc}" -eq 1 ]] && ! grep -q 'BODY' <<< "${OUT}"; then
         ok "'wb module docs fx ${bad}' fails with status 1 and prints no file"
     else
         fail "'wb module docs fx ${bad}' — rc=${rc}, output: ${OUT}"
@@ -119,8 +119,8 @@ fi
 
 # ── 6. Output to a pipe isn't paged. ────────────────────────────────────────
 OUT="$(WORKBENCH_PAGER="" bash "${WB}" module docs fx alpha 2>&1 | cat)"
-if printf '%s\n' "${OUT}" | grep -q 'ALPHA-BODY' \
-    && ! printf '%s\n' "${OUT}" | grep -qi 'more\|--\s*(END)\|q to stop\|space for'; then
+if grep -q 'ALPHA-BODY' <<< "${OUT}" \
+    && ! grep -qi 'more\|--\s*(END)\|q to stop\|space for' <<< "${OUT}"; then
     ok "'wb module docs fx alpha | cat' passes straight through, with no pager prompt"
 else
     fail "'wb module docs fx alpha | cat' showed a pager prompt or lost the document"

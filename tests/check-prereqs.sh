@@ -125,9 +125,22 @@ else
     fail "re-running _workbench_migrate_state_schema produced a duplicate STATE_SCHEMA_VERSION line"
 fi
 
+# array_has <needle> <element>... — true when <needle> equals one of the elements.
+# Compared directly, not through `printf | grep -q`, so no pipe is involved.
+array_has() {
+    local needle="$1" element
+    shift
+    for element in "$@"; do
+        if [[ "${element}" == "${needle}" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 # 4. prereq checker enumerates the full required list from docs/architecture.md §7
 for bin in awk sed tr grep column git curl ssh-keyscan; do
-    if printf '%s\n' "${_WB_SHELL_PREREQS_REQUIRED[@]}" | grep -qx "${bin}"; then
+    if array_has "${bin}" "${_WB_SHELL_PREREQS_REQUIRED[@]}"; then
         ok "prereq list includes ${bin}"
     else
         fail "prereq list is missing ${bin}"
@@ -135,7 +148,7 @@ for bin in awk sed tr grep column git curl ssh-keyscan; do
 done
 
 # 5. curl is a hard (required) prereq, not optional — build brief Phase 1
-if printf '%s\n' "${_WB_SHELL_PREREQS_OPTIONAL[@]}" | grep -qx "curl"; then
+if array_has "curl" "${_WB_SHELL_PREREQS_OPTIONAL[@]}"; then
     fail "curl must not be in the optional prereq list"
 else
     ok "curl is not in the optional prereq list"
@@ -144,12 +157,12 @@ fi
 # 5a. unzip and zip are optional prereqs (future Wave C module needs),
 #     not required — mirrors gpg's existing treatment.
 for bin in unzip zip; do
-    if printf '%s\n' "${_WB_SHELL_PREREQS_OPTIONAL[@]}" | grep -qx "${bin}"; then
+    if array_has "${bin}" "${_WB_SHELL_PREREQS_OPTIONAL[@]}"; then
         ok "${bin} is in the optional prereq list"
     else
         fail "${bin} is missing from the optional prereq list"
     fi
-    if printf '%s\n' "${_WB_SHELL_PREREQS_REQUIRED[@]}" | grep -qx "${bin}"; then
+    if array_has "${bin}" "${_WB_SHELL_PREREQS_REQUIRED[@]}"; then
         fail "${bin} must not be in the required prereq list"
     else
         ok "${bin} is not in the required prereq list"
@@ -178,7 +191,7 @@ ok "workbench_missing_shell_prereqs only reports binaries actually absent from P
 # shellcheck source=lib/core/functions.sh
 source "${REPO_ROOT}/lib/core/functions.sh"
 OUT="$( { unset USER; set -u; sudo-test; get-elevation-command; } 2>&1 )" || true
-if printf '%s\n' "${OUT}" | grep -q "unbound variable"; then
+if grep -q "unbound variable" <<< "${OUT}"; then
     fail "sudo-test/get-elevation-command raise 'unbound variable' when \$USER is unset"
     echo "${OUT}"
 else

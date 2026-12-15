@@ -72,7 +72,7 @@ fi
 sha_before="$(grep '^RESOLVED_SHA=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
 out="$(bash "${WB}" add widget "${BARE}" --private 2>&1)"
 sha_after="$(grep '^RESOLVED_SHA=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
-if echo "${out}" | grep -q "already registered"; then
+if grep -q "already registered" <<< "${out}"; then
     ok "wb add on an already-registered module reports a clear no-op message"
 else
     fail "wb add did not report a no-op for an already-registered module: ${out}"
@@ -85,7 +85,7 @@ fi
 
 # ── 3. wb remove on an unregistered name is a clean no-op. ─────────────────
 out="$(bash "${WB}" remove totally-unregistered-name 2>&1)"
-if echo "${out}" | grep -q "is not registered"; then
+if grep -q "is not registered" <<< "${out}"; then
     ok "wb remove on an unregistered module is a clean no-op with a clear message"
 else
     fail "wb remove on an unregistered module did not report the expected message: ${out}"
@@ -101,7 +101,7 @@ registered_after_remove="$(grep '^REGISTERED=' "${XDG_DATA_HOME}/workbench/modul
 
 out="$(bash "${WB}" remove widget 2>&1)"
 # shellcheck disable=SC2015
-echo "${out}" | grep -q "is not registered" && ok "wb remove on an already-removed module is also a clean no-op" || fail "wb remove is not idempotent"
+grep -q "is not registered" <<< "${out}" && ok "wb remove on an already-removed module is also a clean no-op" || fail "wb remove is not idempotent"
 
 # ── 5. wb track --tag pins the module; wb status reflects it; a subsequent
 #    wb update does not drift off the pin. ─────────────────────────────────
@@ -113,7 +113,7 @@ mode_after_track="$(grep '^TRACK_MODE=' "${XDG_DATA_HOME}/workbench/modules/widg
 
 status_out="$(bash "${WB}" status 2>&1)"
 # shellcheck disable=SC2015
-echo "${status_out}" | grep -q "tag:v1.0.0" && ok "wb status shows the pinned tag:v1.0.0 state" || fail "wb status does not show the pinned state"
+grep -q "tag:v1.0.0" <<< "${status_out}" && ok "wb status shows the pinned tag:v1.0.0 state" || fail "wb status does not show the pinned state"
 
 deployed_before="$(cat "${HOME}/.local/share/wb-add-test/file.sh")"
 bash "${WB}" update widget >/dev/null 2>&1
@@ -127,7 +127,7 @@ fi
 # ── 6. wb track on an already-pinned value is a no-op. ──────────────────────
 out="$(bash "${WB}" track widget --tag v1.0.0 2>&1)"
 # shellcheck disable=SC2015
-echo "${out}" | grep -q "already tracking" && ok "wb track on an already-set value is a no-op with a clear message" || fail "wb track did not report the already-tracking no-op"
+grep -q "already tracking" <<< "${out}" && ok "wb track on an already-set value is a no-op with a clear message" || fail "wb track did not report the already-tracking no-op"
 
 # ── 7. wb track rejects unsafe ref values before ever writing sync.conf
 #    (flagged in review: an unvalidated ref value could corrupt the
@@ -135,21 +135,21 @@ echo "${out}" | grep -q "already tracking" && ok "wb track on an already-set val
 mode_before="$(grep '^TRACK_MODE=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
 out="$(bash "${WB}" track widget --branch "bad ref with spaces" 2>&1)"
 mode_after="$(grep '^TRACK_MODE=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
-if echo "${out}" | grep -qi "must not contain whitespace" && [[ "${mode_before}" == "${mode_after}" ]]; then
+if grep -qi "must not contain whitespace" <<< "${out}" && [[ "${mode_before}" == "${mode_after}" ]]; then
     ok "wb track rejects a branch value containing whitespace, without touching sync.conf"
 else
     fail "wb track did not reject an unsafe branch value: ${out}"
 fi
 
 out="$(bash "${WB}" track widget --commit "not-hex" 2>&1)"
-if echo "${out}" | grep -qi "must be a 7-40 character hex sha"; then
+if grep -qi "must be a 7-40 character hex sha" <<< "${out}"; then
     ok "wb track rejects a non-hex --commit value"
 else
     fail "wb track did not reject a non-hex --commit value: ${out}"
 fi
 
 out="$(bash "${WB}" track widget --commit "abc123" 2>&1)"
-if echo "${out}" | grep -qi "must be a 7-40 character hex sha"; then
+if grep -qi "must be a 7-40 character hex sha" <<< "${out}"; then
     ok "wb track rejects a too-short --commit value"
 else
     fail "wb track did not reject a too-short --commit value: ${out}"

@@ -40,7 +40,7 @@ else
 fi
 
 # shellcheck disable=SC2015
-echo "${BASH_OUT}" | grep -q "complete -F _wb_completions wb" \
+grep -q "complete -F _wb_completions wb" <<< "${BASH_OUT}" \
     && ok "'wb completion bash' registers via 'complete -F'" \
     || fail "'wb completion bash' did not register via 'complete -F'"
 
@@ -49,7 +49,7 @@ ZSH_OUT="$(bash "${WB}" completion zsh 2>&1)"
 [[ -n "${ZSH_OUT}" ]] && ok "'wb completion zsh' produced output" || fail "'wb completion zsh' produced no output"
 
 # shellcheck disable=SC2015
-echo "${ZSH_OUT}" | grep -q "compdef _wb_completions wb" \
+grep -q "compdef _wb_completions wb" <<< "${ZSH_OUT}" \
     && ok "'wb completion zsh' registers via 'compdef'" \
     || fail "'wb completion zsh' did not register via 'compdef'"
 

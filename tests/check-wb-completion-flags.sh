@@ -33,7 +33,13 @@ _wb_require modules/add.sh modules/remove.sh
 
 # flags_of <command> [<sub>] — one line, space-separated
 flags_of() { _wb_completion_command_flags "$@" | paste -sd' ' -; }
-has_flag() { printf '%s\n' "$1" | tr ' ' '\n' | grep -qxF -- "$2"; }
+# has_flag <space-separated flags> <flag> — true when <flag> is one whole word of the list.
+has_flag() {
+    case " $1 " in
+        *" $2 "*) return 0 ;;
+    esac
+    return 1
+}
 
 # ── 1. Flags are read from each command's own case arms ─────────────────────
 check_flags() {
@@ -76,7 +82,7 @@ if ! has_flag "$(flags_of install)" --skip-ansible; then
 else
     fail "wb install offers the retired --skip-ansible"
 fi
-if ! printf '%s\n' "${all_flags}" | grep -qxE -- '--help|-h|-y|--\*|-\*'; then
+if ! grep -qxE -- '--help|-h|-y|--\*|-\*' <<< "${all_flags}"; then
     ok "--help, short flags and catch-all patterns are never offered"
 else
     fail "an unwanted flag was offered: $(printf '%s\n' "${all_flags}" | grep -xE -- '--help|-h|-y|--\*|-\*' | tr '\n' ' ')"
@@ -127,7 +133,7 @@ complete_bash() {
 }
 expect_reply() {
     local label="$1" want="$2" got="$3"
-    if printf '%s\n' "${got}" | grep -qxF -- "${want}"; then
+    if grep -qxF -- "${want}" <<< "${got}"; then
         ok "${label}: offers ${want}"
     else
         fail "${label}: expected ${want}, got '$(printf '%s' "${got}" | paste -sd' ' -)'"
@@ -179,7 +185,7 @@ workbench_cmd_add comp-mod-d "${BARE_D}" --private >"${WORK}/add-d.log" 2>&1
 
 TARGETS="$(_wb_cmd_complete reset-targets comp-mod-d 2>"${WORK}/targets.err")"
 # shellcheck disable=SC2088  # dests are the literal ~/-form text, expanded only when used
-if printf '%s\n' "${TARGETS}" | grep -qxF '~/.config/compd/a.conf' && printf '%s\n' "${TARGETS}" | grep -qxF '~/.config/compd/b.conf'; then
+if grep -qxF '~/.config/compd/a.conf' <<< "${TARGETS}" && grep -qxF '~/.config/compd/b.conf' <<< "${TARGETS}"; then
     ok "reset-targets lists each deploy entry's dest for a registered module"
 else
     fail "reset-targets for comp-mod-d: '${TARGETS}' (add log: $(tr '\n' ' ' < "${WORK}/add-d.log" | cut -c1-200))"

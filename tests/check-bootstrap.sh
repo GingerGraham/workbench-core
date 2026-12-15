@@ -133,7 +133,7 @@ MOCK_URL_LOG="${WORK}/urls1.log"; : > "${MOCK_URL_LOG}"
 OUT1="$(run_bootstrap "${H1}" "${WORK}/tags-empty.json" 2>&1)"
 MODULE_DIR1="${H1}/data/workbench/modules/core"
 
-if echo "${OUT1}" | grep -q "falling back to 'main'"; then
+if grep -q "falling back to 'main'" <<< "${OUT1}"; then
     ok "no-tag fallback: bootstrap.sh warns and falls back to main"
 else
     fail "no-tag fallback: expected a 'falling back to main' warning"
@@ -166,7 +166,7 @@ MOCK_URL_LOG="${WORK}/urls2.log"; : > "${MOCK_URL_LOG}"
 OUT2="$(run_bootstrap "${H2}" "${WORK}/tags-mixed.json" 2>&1)"
 MODULE_DIR2="${H2}/data/workbench/modules/core"
 
-if echo "${OUT2}" | grep -q "resolved release: v1.10.0 "; then
+if grep -q "resolved release: v1.10.0 " <<< "${OUT2}"; then
     ok "tag resolution: picked v1.10.0 (numeric highest), not v1.9.0 (lexical trap) or the rc pre-release"
 else
     fail "tag resolution: did not resolve to v1.10.0 as expected"
@@ -224,7 +224,7 @@ BEFORE_COUNT="$(find "${MODULE_DIR2}/snapshots" -mindepth 1 -maxdepth 1 -type d 
 OUT3="$(run_bootstrap "${H2}" "${WORK}/tags-mixed.json" 2>&1)"
 AFTER_COUNT="$(find "${MODULE_DIR2}/snapshots" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
 
-if echo "${OUT3}" | grep -q "already bootstrapped"; then
+if grep -q "already bootstrapped" <<< "${OUT3}"; then
     ok "idempotency: re-running bootstrap.sh recognises the existing install and skips re-fetching"
 else
     fail "idempotency: re-run did not report 'already bootstrapped'"
@@ -237,7 +237,7 @@ else
     fail "idempotency: snapshot count changed on re-run (${BEFORE_COUNT} -> ${AFTER_COUNT}) — bootstrap.sh re-fetched"
 fi
 
-if echo "${OUT3}" | grep -q "wb-stub: invoked with: install"; then
+if grep -q "wb-stub: invoked with: install" <<< "${OUT3}"; then
     ok "idempotency: re-run hands off to bin/wb install"
 else
     fail "idempotency: re-run did not hand off to bin/wb install"

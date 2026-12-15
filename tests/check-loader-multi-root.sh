@@ -132,7 +132,7 @@ test_log="$(printf '%s\n' "${OUT}" | grep '^TEST_LOG=' | sed 's/^TEST_LOG=//')"
 
 # 1. core's own function was reached via the generic module-enumeration
 #    path, with no hardcoded "core" special-case.
-if printf '%s\n' "${OUT}" | grep -q '^CORE_FN_LOADED=true$'; then
+if grep -q '^CORE_FN_LOADED=true$' <<< "${OUT}"; then
     ok "core's own register.list entry (lib/core/functions.sh) was sourced via the generic loader path"
 else
     fail "core's functions.sh was not sourced by the loader"
@@ -167,18 +167,18 @@ fi
 live_os="$(uname -s)"
 if [[ "${live_os}" == "Linux" ]]; then
     # shellcheck disable=SC2015
-    printf '%s\n' "${test_log}" | grep -q 'platform-linux' && ok "platform tier: linux.sh fired on Linux" || fail "platform tier: linux.sh did not fire on Linux"
+    grep -q 'platform-linux' <<< "${test_log}" && ok "platform tier: linux.sh fired on Linux" || fail "platform tier: linux.sh did not fire on Linux"
     # shellcheck disable=SC2015
-    printf '%s\n' "${test_log}" | grep -q 'platform-macos' && fail "platform tier: macos.sh incorrectly fired on Linux" || ok "platform tier: macos.sh correctly did not fire on Linux"
+    grep -q 'platform-macos' <<< "${test_log}" && fail "platform tier: macos.sh incorrectly fired on Linux" || ok "platform tier: macos.sh correctly did not fire on Linux"
 fi
 
 # 5. A removed module contributes nothing; a sync-disabled one still loads.
-if printf '%s\n' "${test_log}" | grep -q 'SHOULD-NOT-LOAD'; then
+if grep -q 'SHOULD-NOT-LOAD' <<< "${test_log}"; then
     fail "a REGISTERED=false module's file was sourced"
 else
     ok "a REGISTERED=false module was correctly skipped"
 fi
-if printf '%s\n' "${test_log}" | grep -q 'sync-off-still-loads'; then
+if grep -q 'sync-off-still-loads' <<< "${test_log}"; then
     ok "a SYNC_ENABLED=false module still loaded (D108)"
 else
     fail "a SYNC_ENABLED=false module wasn't loaded"
@@ -186,12 +186,12 @@ fi
 
 # 6. WORKBENCH_TRACK_<MODULE> exported for every registered module, derived
 #    from sync.conf's TRACK_MODE:TRACK_REF.
-if printf '%s\n' "${OUT}" | grep -q '^TRACK_CORE=latest:v0.1.0$'; then
+if grep -q '^TRACK_CORE=latest:v0.1.0$' <<< "${OUT}"; then
     ok "WORKBENCH_TRACK_CORE exported as latest:v0.1.0 from core's sync.conf"
 else
     fail "WORKBENCH_TRACK_CORE not exported correctly: $(printf '%s\n' "${OUT}" | grep '^TRACK_CORE=')"
 fi
-if printf '%s\n' "${OUT}" | grep -q '^TRACK_WIDGET=latest:v2.3.0$'; then
+if grep -q '^TRACK_WIDGET=latest:v2.3.0$' <<< "${OUT}"; then
     ok "WORKBENCH_TRACK_ACME_WIDGET exported correctly (dash folded to underscore, uppercased)"
 else
     fail "WORKBENCH_TRACK_ACME_WIDGET not exported correctly: $(printf '%s\n' "${OUT}" | grep '^TRACK_WIDGET=')"

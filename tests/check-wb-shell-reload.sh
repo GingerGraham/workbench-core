@@ -142,7 +142,7 @@ fi
 : > "${INVOKE_LOG}"
 unset WORKBENCH_OS
 HELP_OUT="$(wb reload --help 2>&1)"
-if [[ -z "${WORKBENCH_OS:-}" ]] && echo "${HELP_OUT}" | grep -qi "shell function"; then
+if [[ -z "${WORKBENCH_OS:-}" ]] && grep -qi "shell function" <<< "${HELP_OUT}"; then
     ok "'wb reload --help' shows help instead of reloading"
 else
     fail "'wb reload --help' did not show help as expected"
@@ -180,7 +180,7 @@ fi
 #    (wrapper not in scope) rather than a bare 'unknown command' ───────────
 DIRECT_OUT="$(bash "${REPO_ROOT}/bin/wb" reload 2>&1)"
 DIRECT_RC=$?
-if [[ "${DIRECT_RC}" -ne 0 ]] && echo "${DIRECT_OUT}" | grep -qi "shell function"; then
+if [[ "${DIRECT_RC}" -ne 0 ]] && grep -qi "shell function" <<< "${DIRECT_OUT}"; then
     ok "'bin/wb reload' (no wrapper) explains itself instead of 'unknown command'"
 else
     fail "'bin/wb reload' did not explain itself as expected"

@@ -65,10 +65,10 @@ wb add paused "${BARE}" --private --yes
 wb sync disable paused
 list_syncable="$(bash -c "source '${REPO_ROOT}/lib/core/log.sh' 2>/dev/null; source '${REPO_ROOT}/lib/sync/state.sh'; workbench_list_syncable_modules")"
 list_loadable="$(bash -c "source '${REPO_ROOT}/lib/core/log.sh' 2>/dev/null; source '${REPO_ROOT}/lib/sync/state.sh'; workbench_list_loadable_modules")"
-printf '%s\n' "${list_syncable}" | grep -qx paused \
+grep -qx paused <<< "${list_syncable}" \
     && fail "a sync-disabled module is in the syncable list" \
     || ok "a sync-disabled module isn't in the syncable list"
-printf '%s\n' "${list_loadable}" | grep -qx paused \
+grep -qx paused <<< "${list_loadable}" \
     && ok "a sync-disabled module is still in the loadable list" \
     || fail "a sync-disabled module dropped out of the loadable list"
 

@@ -338,7 +338,7 @@ source "'"${REPO_ROOT}"'/lib/loader.sh" >/dev/null
 echo "LOADED=${WORKBENCH_LOADER_PATH:-none}"
 source "'"${REPO_ROOT}"'/lib/loader.sh" >/dev/null
 echo "RELOADED=${WORKBENCH_LOADER_PATH:-none}"')"
-if printf '%s\n' "${OUT}" | grep -qi 'unbound variable'; then
+if grep -qi 'unbound variable' <<< "${OUT}"; then
     fail "set -u: the loader raised an unbound variable error:"
     printf '%s\n' "${OUT}" | grep -i 'unbound'
 else

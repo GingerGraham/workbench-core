@@ -72,7 +72,7 @@ EOF
 bash "${WB}" add gizmo-module "${BARE}" --private >/tmp/wb-functions-lazy-tier-add.log 2>&1
 functions_out="$(bash "${WB}" functions 2>&1)"
 
-if echo "${functions_out}" | grep -q "gizmo-advanced-thing"; then
+if grep -q "gizmo-advanced-thing" <<< "${functions_out}"; then
     ok "wb functions lists a function from a tier: lazy registered file"
 else
     fail "wb functions did not list gizmo-advanced-thing (tier: lazy) — lazy-tier files must be sourced eagerly by lib/loader.sh, same as any other non-platform/distro tier"
@@ -80,13 +80,13 @@ else
     echo "${functions_out}"
 fi
 
-if echo "${functions_out}" | grep -q "gizmo-do-a-thing"; then
+if grep -q "gizmo-do-a-thing" <<< "${functions_out}"; then
     ok "wb functions still lists a function from a tier: tools registered file"
 else
     fail "wb functions did not list gizmo-do-a-thing (tier: tools)"
 fi
 
-if echo "${functions_out}" | grep -q "gizmo-solaris-only-thing"; then
+if grep -q "gizmo-solaris-only-thing" <<< "${functions_out}"; then
     fail "wb functions listed gizmo-solaris-only-thing — a tier: platform file whose basename ('gizmo-solaris') can't match this host should still be excluded"
 else
     ok "wb functions still excludes a tier: platform file that doesn't match this host"

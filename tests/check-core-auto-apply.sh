@@ -244,7 +244,7 @@ for apply_args in "" "--skip-ansible"; do
     else
         fail "${label} ran ansible-playbook"
     fi
-    if printf '%s\n' "${apply_out}" | grep -qi 'ansible'; then
+    if grep -qi 'ansible' <<< "${apply_out}"; then
         fail "${label} printed a line mentioning Ansible:"
         printf '%s\n' "${apply_out}" | grep -i 'ansible'
     else
@@ -309,7 +309,7 @@ if [[ "${rc_fail}" -eq 0 ]]; then
 else
     fail "'wb update core' propagated the convergence failure as its own exit status (rc=${rc_fail})"
 fi
-if echo "${out_fail}" | grep -qiE "warn.*(convergence|apply)"; then
+if grep -qiE "warn.*(convergence|apply)" <<< "${out_fail}"; then
     ok "a convergence failure is logged as a warning"
 else
     fail "no warning was logged for the convergence failure: ${out_fail}"

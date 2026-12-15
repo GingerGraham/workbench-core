@@ -76,7 +76,7 @@ EOF
 bash "${WB}" add widget-module "${BARE}" --private >/tmp/wb-getter-add.log 2>&1
 functions_out="$(bash "${WB}" functions 2>&1)"
 
-if echo "${functions_out}" | grep -q "get-widget-functions"; then
+if grep -q "get-widget-functions" <<< "${functions_out}"; then
     ok "wb functions lists the getter declared by a module's register.getters[] entry"
 else
     fail "wb functions did not list the module's declared getter"
@@ -84,13 +84,13 @@ else
     echo "${functions_out}"
 fi
 
-if echo "${functions_out}" | grep -q "Widget helpers"; then
+if grep -q "Widget helpers" <<< "${functions_out}"; then
     ok "wb functions includes the getter's declared label"
 else
     fail "wb functions did not include the getter's label"
 fi
 
-if echo "${functions_out}" | grep -q "widget-do-a-thing"; then
+if grep -q "widget-do-a-thing" <<< "${functions_out}"; then
     ok "wb functions lists a function actually defined in the module's registered shell file"
 else
     fail "wb functions did not list a function from the registered shell file"

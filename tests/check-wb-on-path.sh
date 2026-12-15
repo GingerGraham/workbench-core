@@ -80,7 +80,7 @@ else
     fail "a foreign ~/.local/bin/wb was clobbered"
 fi
 # shellcheck disable=SC2015
-echo "${OUT}" | grep -q "leaving it alone" && ok "a warning was logged for the foreign file" \
+grep -q "leaving it alone" <<< "${OUT}" && ok "a warning was logged for the foreign file" \
     || fail "no warning logged for the foreign file"
 
 # ── 4. A failed `ln` is reported as an error, not logged as a false success ─
@@ -91,7 +91,7 @@ OUT_FAIL="$(run_link 2>&1 1>/dev/null)"
 RC=$?
 rm -f "${HOME}/.local"
 mkdir -p "${HOME}/.local/bin"
-if [[ "${RC}" -ne 0 ]] && echo "${OUT_FAIL}" | grep -qi "failed to link"; then
+if [[ "${RC}" -ne 0 ]] && grep -qi "failed to link" <<< "${OUT_FAIL}"; then
     ok "a failed ln is reported as an error, not logged as a false success"
 else
     fail "ln failure was not detected/reported: rc=${RC} out=${OUT_FAIL}"
@@ -113,7 +113,7 @@ chmod +x "${REAL_CORE}/bin/wb"
 rm -f "${LINK}"
 ln -s "${REAL_CORE}/bin/wb" "${LINK}"
 OUT_REAL="$("${LINK}" version 2>&1)"
-if echo "${OUT_REAL}" | grep -q "loaded script versions"; then
+if grep -q "loaded script versions" <<< "${OUT_REAL}"; then
     ok "invoking wb through the ~/.local/bin symlink resolves its own lib/ correctly"
 else
     fail "invoking wb through the ~/.local/bin symlink failed to resolve lib/: ${OUT_REAL}"

@@ -92,7 +92,7 @@ fi
 
 # Ansible is retired (docs/decisions-log.md D92): nothing in the install
 # output mentions it.
-if printf '%s\n' "${INSTALL_OUT}" | grep -qi 'ansible'; then
+if grep -qi 'ansible' <<< "${INSTALL_OUT}"; then
     fail "'wb install' printed a line mentioning Ansible:"
     printf '%s\n' "${INSTALL_OUT}" | grep -i 'ansible'
 else
@@ -113,7 +113,7 @@ FUNCS_OUT="$(env HOME="${HOME}" XDG_DATA_HOME="${XDG_DATA_HOME}" XDG_CONFIG_HOME
         done
     ' 2>&1)"
 
-if echo "${FUNCS_OUT}" | grep -q "MISSING:"; then
+if grep -q "MISSING:" <<< "${FUNCS_OUT}"; then
     fail "one or more of core's registered functions are not callable in a fresh shell after 'wb install'"
     echo "${FUNCS_OUT}"
 else
@@ -184,7 +184,7 @@ WIDGET_REGLIST="${XDG_DATA_HOME}/workbench/modules/widget/register.list"
 : > "${WIDGET_REGLIST}"
 
 STATUS_OUT="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT}" | grep -q "'widget' declares register.shell\[\] entries but register.list is missing or empty"; then
+if grep -q "'widget' declares register.shell\[\] entries but register.list is missing or empty" <<< "${STATUS_OUT}"; then
     ok "'wb status' loudly warns about a registered module whose register.list is missing/empty despite declared register content"
 else
     fail "'wb status' did not warn about widget's missing register.list"
@@ -194,7 +194,7 @@ fi
 # Re-converging clears the warning.
 _wb_cmd_apply >/tmp/wb-bootstrap-reglist-apply3.log 2>&1
 STATUS_OUT2="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT2}" | grep -q "'widget' declares register.shell"; then
+if grep -q "'widget' declares register.shell" <<< "${STATUS_OUT2}"; then
     fail "'wb status' still warns about widget after 'wb apply' re-converged register.list"
 else
     ok "'wb apply' re-converging register.list clears 'wb status'' warning"
@@ -235,7 +235,7 @@ GADGET_INSTLIST="${XDG_DATA_HOME}/workbench/modules/gadget/installers.list"
 
 _wb_cmd_apply >/tmp/wb-bootstrap-reglist-apply-gadget.log 2>&1
 STATUS_OUT_GADGET="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT_GADGET}" | grep -q "'gadget'"; then
+if grep -q "'gadget'" <<< "${STATUS_OUT_GADGET}"; then
     fail "'wb status' warned about installers-only module 'gadget' after 'wb apply' rendered its installers.list"
     echo "${STATUS_OUT_GADGET}"
 else
@@ -246,13 +246,13 @@ fi
 #    installers.list warning, not the register.list one. ───────────────────
 : > "${GADGET_INSTLIST}"
 STATUS_OUT_GADGET2="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT_GADGET2}" | grep -q "'gadget' declares register.installers\[\] entries but installers.list is missing or empty"; then
+if grep -q "'gadget' declares register.installers\[\] entries but installers.list is missing or empty" <<< "${STATUS_OUT_GADGET2}"; then
     ok "'wb status' warns about installers.list specifically when a declared-installers module's installers.list is empty"
 else
     fail "'wb status' did not warn about gadget's missing installers.list"
     echo "${STATUS_OUT_GADGET2}"
 fi
-if echo "${STATUS_OUT_GADGET2}" | grep -q "'gadget' declares register.shell"; then
+if grep -q "'gadget' declares register.shell" <<< "${STATUS_OUT_GADGET2}"; then
     fail "'wb status' incorrectly emitted the register.list warning for installers-only module 'gadget'"
 else
     ok "'wb status' does not emit the register.list warning for installers-only module 'gadget'"
@@ -261,7 +261,7 @@ fi
 # Re-converging clears it.
 _wb_cmd_apply >/tmp/wb-bootstrap-reglist-apply-gadget2.log 2>&1
 STATUS_OUT_GADGET3="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT_GADGET3}" | grep -q "'gadget'"; then
+if grep -q "'gadget'" <<< "${STATUS_OUT_GADGET3}"; then
     fail "'wb status' still warns about gadget after 'wb apply' re-converged installers.list"
 else
     ok "'wb apply' re-converging installers.list clears 'wb status'' warning for gadget"
@@ -308,13 +308,13 @@ _wb_cmd_apply >/tmp/wb-bootstrap-reglist-apply-hybrid.log 2>&1
 : > "${HYBRID_REGLIST}"
 
 STATUS_OUT_HYBRID="$(_wb_cmd_status 2>&1)"
-if echo "${STATUS_OUT_HYBRID}" | grep -q "'hybrid' declares register.shell\[\] entries but register.list is missing or empty"; then
+if grep -q "'hybrid' declares register.shell\[\] entries but register.list is missing or empty" <<< "${STATUS_OUT_HYBRID}"; then
     ok "'wb status' warns about register.list specifically for a hybrid module with a truncated register.list"
 else
     fail "'wb status' did not warn about hybrid's missing register.list"
     echo "${STATUS_OUT_HYBRID}"
 fi
-if echo "${STATUS_OUT_HYBRID}" | grep -q "'hybrid' declares register.installers"; then
+if grep -q "'hybrid' declares register.installers" <<< "${STATUS_OUT_HYBRID}"; then
     fail "'wb status' incorrectly warned about hybrid's installers.list, which was never touched"
 else
     ok "'wb status' does not warn about installers.list for hybrid, whose installers.list stayed populated"

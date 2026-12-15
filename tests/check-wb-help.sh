@@ -60,7 +60,7 @@ for cmd in "${COMMANDS[@]}"; do
 done
 
 via_help_help="$(bash "${WB}" help help 2>&1)"
-if [[ -n "${via_help_help}" ]] && ! echo "${via_help_help}" | grep -qi "unknown command"; then
+if [[ -n "${via_help_help}" ]] && ! grep -qi "unknown command" <<< "${via_help_help}"; then
     ok "'wb help help' produces its own detail (not the unknown-command fallback)"
 else
     fail "'wb help help' did not produce detail: ${via_help_help}"
@@ -78,14 +78,14 @@ if [[ "${rc_help_unknown}" -eq 0 ]]; then
 else
     fail "'wb help <unknown>' exited non-zero (${rc_help_unknown})"
 fi
-if echo "${out_help_unknown}" | grep -qi "unknown command 'totally-bogus'" && echo "${out_help_unknown}" | grep -qF "${top_level}" >/dev/null; then
+if grep -qi "unknown command 'totally-bogus'" <<< "${out_help_unknown}" && grep -qF "${top_level}" <<< "${out_help_unknown}" >/dev/null; then
     ok "'wb help <unknown>' prints an unknown-command note plus the top-level block"
 else
     fail "'wb help <unknown>' did not print the expected note + top-level block: ${out_help_unknown}"
 fi
 
 out_flag_unknown="$(bash "${WB}" totally-bogus --help 2>&1)"
-if echo "${out_flag_unknown}" | grep -qi "unknown command 'totally-bogus'"; then
+if grep -qi "unknown command 'totally-bogus'" <<< "${out_flag_unknown}"; then
     ok "'wb <unknown> --help' also degrades gracefully with the same note"
 else
     fail "'wb <unknown> --help' did not degrade gracefully: ${out_flag_unknown}"
@@ -114,25 +114,25 @@ fi
 # ── 4. Content checks — the top-level block must actually disambiguate the
 #    pairs this rewrite exists to fix. Pinned here so future wording edits
 #    can't silently drop the distinction. ───────────────────────────────────
-if echo "${out_bare}" | grep -qi "host-level setup" && echo "${out_bare}" | grep -qi "code-level only"; then
+if grep -qi "host-level setup" <<< "${out_bare}" && grep -qi "code-level only" <<< "${out_bare}"; then
     ok "top-level block distinguishes 'update' (code-level) from 'apply' (host-level)"
 else
     fail "top-level block does not clearly distinguish update vs apply"
 fi
 
-if echo "${out_bare}" | grep -qi "auto-triggers 'wb apply'"; then
+if grep -qi "auto-triggers 'wb apply'" <<< "${out_bare}"; then
     ok "top-level block mentions core update auto-triggering convergence (Action 1)"
 else
     fail "top-level block does not mention core's auto-triggered convergence"
 fi
 
-if echo "${out_bare}" | grep -qi "wrapping 'track'"; then
+if grep -qi "wrapping 'track'" <<< "${out_bare}"; then
     ok "top-level block identifies 'dev' as a wrapper over 'track'"
 else
     fail "top-level block does not distinguish track vs dev"
 fi
 
-if echo "${out_bare}" | grep -qi "independent of WHAT it tracks"; then
+if grep -qi "independent of WHAT it tracks" <<< "${out_bare}"; then
     ok "top-level block distinguishes 'sync enable|disable' from 'track'"
 else
     fail "top-level block does not distinguish sync enable|disable vs track"
@@ -143,32 +143,32 @@ fi
 #    is not enough). ─────────────────────────────────────────────────────────
 help_update="$(bash "${WB}" help update 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_update}" | grep -qi "confused with 'wb apply'" && ok "'wb help update' cross-references 'wb apply'" \
+grep -qi "confused with 'wb apply'" <<< "${help_update}" && ok "'wb help update' cross-references 'wb apply'" \
     || fail "'wb help update' is missing the update/apply cross-reference"
 
 help_apply="$(bash "${WB}" help apply 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_apply}" | grep -qi "update core" && ok "'wb help apply' cross-references 'wb update core'" \
+grep -qi "update core" <<< "${help_apply}" && ok "'wb help apply' cross-references 'wb update core'" \
     || fail "'wb help apply' is missing the apply/update cross-reference"
 
 help_track="$(bash "${WB}" help track 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_track}" | grep -qi "confused with 'wb dev'" && ok "'wb help track' cross-references 'wb dev'" \
+grep -qi "confused with 'wb dev'" <<< "${help_track}" && ok "'wb help track' cross-references 'wb dev'" \
     || fail "'wb help track' is missing the track/dev cross-reference"
 
 help_dev="$(bash "${WB}" help dev 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_dev}" | grep -qi "confused with 'wb track'" && ok "'wb help dev' cross-references 'wb track'" \
+grep -qi "confused with 'wb track'" <<< "${help_dev}" && ok "'wb help dev' cross-references 'wb track'" \
     || fail "'wb help dev' is missing the dev/track cross-reference"
 
 help_sync="$(bash "${WB}" help sync 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_sync}" | grep -qi "confused with 'wb track'" && ok "'wb help sync' cross-references 'wb track'" \
+grep -qi "confused with 'wb track'" <<< "${help_sync}" && ok "'wb help sync' cross-references 'wb track'" \
     || fail "'wb help sync' is missing the sync/track cross-reference"
 
 help_install="$(bash "${WB}" help install 2>&1)"
 # shellcheck disable=SC2015
-echo "${help_install}" | grep -qi "confused with 'wb apply'" && ok "'wb help install' cross-references 'wb apply'" \
+grep -qi "confused with 'wb apply'" <<< "${help_install}" && ok "'wb help install' cross-references 'wb apply'" \
     || fail "'wb help install' is missing the install/apply cross-reference"
 
 echo

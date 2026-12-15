@@ -106,7 +106,7 @@ workbench_cmd_add comp-mod-a "${BARE_A}" --private >/tmp/wb-completion-args-add-
 workbench_cmd_add comp-mod-b "${BARE_B}" --private >/tmp/wb-completion-args-add-b.log 2>&1
 
 REG_BEFORE="$(_wb_cmd_complete registered-modules | sort)"
-if echo "${REG_BEFORE}" | grep -qx "comp-mod-a" && echo "${REG_BEFORE}" | grep -qx "comp-mod-b"; then
+if grep -qx "comp-mod-a" <<< "${REG_BEFORE}" && grep -qx "comp-mod-b" <<< "${REG_BEFORE}"; then
     ok "'_wb_cmd_complete registered-modules' lists both registered fixture modules"
 else
     fail "'_wb_cmd_complete registered-modules' did not list both fixture modules: ${REG_BEFORE}"
@@ -115,7 +115,7 @@ fi
 workbench_cmd_remove comp-mod-a >/tmp/wb-completion-args-remove-a.log 2>&1
 
 REG_AFTER="$(_wb_cmd_complete registered-modules | sort)"
-if ! echo "${REG_AFTER}" | grep -qx "comp-mod-a" && echo "${REG_AFTER}" | grep -qx "comp-mod-b"; then
+if ! grep -qx "comp-mod-a" <<< "${REG_AFTER}" && grep -qx "comp-mod-b" <<< "${REG_AFTER}"; then
     ok "'_wb_cmd_complete registered-modules' drops a deregistered module and keeps the rest"
 else
     fail "'_wb_cmd_complete registered-modules' still offers a deregistered module: ${REG_AFTER}"
@@ -159,7 +159,7 @@ fi
 #    names, and never includes a reserved word even if a fixture tries
 #    to declare one. ────────────────────────────────────────────────────
 TOOLS_OUT="$(_wb_cmd_complete tools 2>/dev/null | sort)"
-if echo "${TOOLS_OUT}" | grep -qx "widget"; then
+if grep -qx "widget" <<< "${TOOLS_OUT}"; then
     ok "'_wb_cmd_complete tools' reflects a discovered installer friendly name from a fixture module"
 else
     fail "'_wb_cmd_complete tools' did not reflect the fixture's discovered tool: ${TOOLS_OUT}"
@@ -196,7 +196,7 @@ MANIFEST
 workbench_cmd_add comp-mod-c "${BARE_C}" --private >/tmp/wb-completion-args-add-c.log 2>&1
 
 TOOLS_OUT2="$(_wb_cmd_complete tools 2>/dev/null | sort -u)"
-if ! printf '%s\n' "${TOOLS_OUT2}" | grep -qxE 'all|list|install|upgrade|status'; then
+if ! grep -qxE 'all|list|install|upgrade|status' <<< "${TOOLS_OUT2}"; then
     ok "'_wb_cmd_complete tools' never includes a reserved word, even from a fixture that declares one"
 else
     fail "'_wb_cmd_complete tools' leaked a reserved word: ${TOOLS_OUT2}"
@@ -226,7 +226,7 @@ fi
 #    hidden dispatcher is excluded, not just assumed to be. Scoped to the
 #    first (top-level) 'compgen -W' only. ──────────────────────────────
 TOP_LEVEL_WORDS="$(echo "${BASH_OUT}" | grep -oE 'compgen -W "[^"]*"' | head -n 1)"
-if ! echo "${TOP_LEVEL_WORDS}" | grep -qw "__complete"; then
+if ! grep -qw "__complete" <<< "${TOP_LEVEL_WORDS}"; then
     ok "'__complete' is excluded from the top-level completion word list"
 else
     fail "'__complete' leaked into the top-level completion word list: ${TOP_LEVEL_WORDS}"

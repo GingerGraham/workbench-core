@@ -129,7 +129,7 @@ for sh in ${SHELLS}; do
 
     # 7. No line ends in a space, in either layout.
     out="$(run_in "${sh}" 'workbench_table --width 200; workbench_table --width 60 --indent 4')"
-    if printf '%s\n' "${out}" | grep -q ' $'; then
+    if grep -q ' $' <<< "${out}"; then
         fail "${sh}: a line ends in a space"
     else
         ok "${sh}: no line ends in a space"
