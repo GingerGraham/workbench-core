@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-12-15
+
 ### Added
 
 - **`workbench_table`, a helper for printing tables.** It takes
