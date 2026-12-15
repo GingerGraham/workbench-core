@@ -54,14 +54,41 @@ _wb_term_size() {
     printf '%s\n' "${_size}"
 }
 
+# _wb_export_columns [<caller-columns>]
+# Exports COLUMNS as the terminal's width, so `column` lays out for the
+# real terminal when its stdout is a pipe (D73, D155). <caller-columns>,
+# when it is a positive number, wins: that is a COLUMNS the caller of
+# bin/wb set. Otherwise the width comes from _wb_term_size. Leaves COLUMNS
+# alone if no width can be found.
+_wb_export_columns() {
+    local _caller="${1:-}"
+    local _size _cols
+
+    if [[ "${_caller}" =~ ^[0-9]+$ ]] && [[ "${_caller}" -gt 0 ]]; then
+        export COLUMNS="${_caller}"
+        return 0
+    fi
+
+    _size="$(_wb_term_size)"
+    _cols="${_size#* }"
+    if [[ "${_cols}" =~ ^[0-9]+$ ]] && [[ "${_cols}" -gt 0 ]]; then
+        export COLUMNS="${_cols}"
+    fi
+    return 0
+}
+
 # _wb_strip_sgr <text>
 # Sets _WB_STRIPPED to <text> with ANSI colour sequences (ESC [ ... m)
-# removed and tabs widened, so its visible width can be measured. Sets a variable rather
-# than printing, because $(...) would fork once per line of output.
+# removed and tabs expanded to the next 8-column tab stop, so its visible
+# width can be measured. Sets a variable rather than printing, because
+# $(...) would fork once per line of output.
 _wb_strip_sgr() {
     local _text="$1"
     local _before _after
     local _esc=$'\033['
+    local _tab=$'\t'
+    local _spaces="        "
+    local _expanded _segment _pad
 
     while [[ "${_text}" == *"${_esc}"*m* ]]; do
         _before="${_text%%"${_esc}"*}"
@@ -69,10 +96,23 @@ _wb_strip_sgr() {
         _after="${_after#*m}"
         _text="${_before}${_after}"
     done
-    # A tab displays as up to 8 columns but counts as 1 character.
-    # Counting each as 8 can only overestimate the width, so a page may
-    # end a row early but never scrolls its first lines off screen.
-    _WB_STRIPPED="${_text//$'\t'/        }"
+
+    # Expand each tab to the next multiple of 8, as the terminal does.
+    # `column` pads with tabs, so a flat 8 per tab overcounts a wide
+    # multi-column line past the terminal width and the pager then counts
+    # it as two rows (D155). Wide characters still count as one column.
+    if [[ "${_text}" == *"${_tab}"* ]]; then
+        _expanded=""
+        while [[ "${_text}" == *"${_tab}"* ]]; do
+            _segment="${_text%%"${_tab}"*}"
+            _text="${_text#*"${_tab}"}"
+            _expanded="${_expanded}${_segment}"
+            _pad=$(( 8 - ${#_expanded} % 8 ))
+            _expanded="${_expanded}${_spaces:0:_pad}"
+        done
+        _text="${_expanded}${_text}"
+    fi
+    _WB_STRIPPED="${_text}"
 }
 
 # _wb_builtin_pager
