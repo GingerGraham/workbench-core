@@ -4,6 +4,19 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A module's "add to core" CI check could report a module as broken when
+  it was fine.** The check feeds the output of `wb functions`, `wb tools
+  list` and `wb services list` to `grep -q` through `echo` and a pipe.
+  `grep -q` stops at the first match, the writer can then fail with
+  "Broken pipe", and under `pipefail` that read as "not found". It depended
+  on timing, so it showed up as a failure that went away on a re-run. The
+  check now gives `grep` the text directly, and the guard that already
+  covers `tests/` (`tests/check-no-echo-pipe-grep-q.sh`) now covers
+  `.github/scripts` too. Modules pick the fix up with the next core release
+  tag. See `docs/decisions-log.md` D163.
+
 ## [2.38.1] - 2026-12-16
 
 ### Changed

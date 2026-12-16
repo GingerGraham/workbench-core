@@ -79,7 +79,7 @@ fi
 #    greps the whole row rather than a specific column so it doesn't
 #    depend on exact column boundaries.
 status_row="$("${WB}" status 2>&1 | awk -v m="${MODULE_NAME}" '$1==m{print}')"
-if [[ -n "${status_row}" ]] && echo "${status_row}" | grep -q "branch:${MODULE_BRANCH}"; then
+if [[ -n "${status_row}" ]] && grep -q "branch:${MODULE_BRANCH}" <<< "${status_row}"; then
     ok "wb status shows '${MODULE_NAME}' tracking branch:${MODULE_BRANCH}"
 else
     fail "wb status does not show '${MODULE_NAME}' tracking branch:${MODULE_BRANCH}: ${status_row}"
@@ -95,7 +95,7 @@ if [[ "${services_count}" -gt 0 ]]; then
     services_out="$("${WB}" services list 2>&1)"
     for ((i = 0; i < services_count; i++)); do
         svc="$(yq ".services[${i}].name" "${MANIFEST}")"
-        if echo "${services_out}" | grep -Eq "^${MODULE_NAME} +${svc} +(installed|no service manager|not on this platform)( |\$)"; then
+        if grep -Eq "^${MODULE_NAME} +${svc} +(installed|no service manager|not on this platform)( |\$)" <<< "${services_out}"; then
             ok "wb services list shows '${svc}' in a valid state"
         else
             fail "wb services list does not show '${svc}' installed, without a service manager, or off this platform:"
@@ -115,9 +115,9 @@ for ((i = 0; i < deploy_count; i++)); do
     platforms="$(yq ".deploy[${i}].platforms[]" "${MANIFEST}" 2>/dev/null)"
     if [[ -n "${platforms}" ]]; then
         if [[ "$(uname -s)" == "Darwin" ]]; then
-            echo "${platforms}" | grep -qx macos || continue
+            grep -qx macos <<< "${platforms}" || continue
         else
-            echo "${platforms}" | grep -qx linux || continue
+            grep -qx linux <<< "${platforms}" || continue
         fi
     fi
     dest="$(yq ".deploy[${i}].dest" "${MANIFEST}")"
@@ -140,7 +140,7 @@ functions_out="$("${WB}" functions 2>&1)"
 getter_count="$(yq '.register.getters // [] | length' "${MANIFEST}")"
 for ((i = 0; i < getter_count; i++)); do
     fn="$(yq ".register.getters[${i}].function" "${MANIFEST}")"
-    if echo "${functions_out}" | grep -q "${fn}"; then
+    if grep -q "${fn}" <<< "${functions_out}"; then
         ok "getter function registered and visible: ${fn}"
     else
         fail "getter function NOT visible in 'wb functions': ${fn}"
@@ -154,7 +154,7 @@ done
 installer_count="$(yq '.register.installers // [] | length' "${MANIFEST}")"
 if [[ "${installer_count}" -gt 0 ]]; then
     tools_out="$("${WB}" tools list 2>&1)"
-    if echo "${tools_out}" | grep -qx "  ${MODULE_NAME}:"; then
+    if grep -qx "  ${MODULE_NAME}:" <<< "${tools_out}"; then
         ok "wb tools list shows '${MODULE_NAME}' with ${installer_count} installer file(s) registered"
     else
         fail "wb tools list does not show '${MODULE_NAME}' despite ${installer_count} installer file(s) registered"
