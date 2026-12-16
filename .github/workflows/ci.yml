@@ -4,7 +4,13 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch: {}
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      platforms:
+        description: "Which platform test jobs run: all (default), linux or none. release.yml passes linux for its run on main: the feature PR already ran every platform (docs/decisions-log.md D167)."
+        required: false
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -22,13 +28,49 @@ jobs:
           shopt -s globstar
           shellcheck bin/wb bootstrap.sh lib/**/*.sh tests/*.sh .github/scripts/**/*.sh
 
-  test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+  # Platform testing happens once, on the feature PR. Code reaches main only
+  # through a PR, so the run on main (release.yml) and the release PR skip
+  # what that PR already proved (docs/decisions-log.md D167).
+  # .github/scripts/ci/decide-platforms.sh has the rules; any doubt runs
+  # every platform.
+  scope:
+    name: ci scope
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.decide.outputs.linux }}
+      macos: ${{ steps.decide.outputs.macos }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The release PR diff check needs the PR's base and head commits.
+          fetch-depth: 0
+
+      - name: Decide which platform test jobs run
+        id: decide
+        shell: bash
+        env:
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          RELEASE_BOT_LOGIN: "workbench-core-release-bot[bot]"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/scripts/ci/decide-platforms.sh >> "$GITHUB_OUTPUT"
+
+  # The two test jobs keep the check names the old os matrix produced, so
+  # main's required status checks still match. A job skipped by its `if:`
+  # reports as passed; a matrix job skipped that way would report under an
+  # unexpanded name and leave the required check waiting, hence two jobs.
+  # Each runs if `scope` failed, so a broken decision never skips testing.
+  test-linux:
+    name: test (ubuntu-latest)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.linux == 'true') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,18 +102,16 @@ jobs:
 
       # tests/check-generated-getters.sh runs its getters in zsh too, and
       # tests/check-zsh-single-load.sh starts zsh through the rc stubs; both
-      # only skip when zsh is missing. macOS ships zsh, ubuntu runners
-      # don't, so install it there so CI never skips them (D89, D96).
+      # only skip when zsh is missing. Ubuntu runners don't ship zsh, so
+      # install it so CI never skips them (D89, D96).
       - name: Install zsh
-        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q zsh
 
       # tests/check-manifest-validate.sh and tests/check-spec-examples.sh run
       # lib/manifest/validate.sh, which needs mikefarah yq v4, and skip
       # without it. Same release and checksums as module-ci.yml's "Install
       # yq" steps, verified before it is used.
-      - name: Install yq (Linux)
-        if: runner.os == 'Linux'
+      - name: Install yq
         shell: bash
         env:
           YQ_VERSION: "4.44.3"
@@ -83,8 +123,58 @@ jobs:
           chmod +x /tmp/yq
           echo "/tmp" >> "$GITHUB_PATH"
 
-      - name: Install yq (macOS)
-        if: runner.os == 'macOS'
+      - name: Run test suite
+        env:
+          WORKBENCH_TEST_GH_BRANCH: ${{ steps.ref.outputs.branch }}
+          WORKBENCH_TEST_GH_OWNER: ${{ steps.ref.outputs.owner }}
+          WORKBENCH_TEST_GH_REPO: ${{ steps.ref.outputs.repo }}
+        run: .github/scripts/ci/run-tests.sh | tee test-output.log
+        shell: bash
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-ubuntu-latest
+          path: test-output*.log
+          if-no-files-found: warn
+
+  test-macos:
+    name: test (macos-latest)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.macos == 'true') }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve ref under test
+        id: ref
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REPO_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          HEAD_REPO_NAME: ${{ github.event.pull_request.head.repo.name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            {
+              echo "branch=${HEAD_REF}"
+              echo "owner=${HEAD_REPO_OWNER}"
+              echo "repo=${HEAD_REPO_NAME}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "branch=${REF_NAME}"
+              echo "owner=${REPOSITORY%%/*}"
+              echo "repo=${REPOSITORY##*/}"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      # macOS ships zsh, so no install step here (see test-linux).
+      - name: Install yq
         shell: bash
         env:
           YQ_VERSION: "4.44.3"
@@ -114,7 +204,7 @@ jobs:
       # `#!/usr/bin/env bash`, so put a directory holding bash -> /bin/bash
       # first on PATH for this step.
       - name: Run test suite under /bin/bash (3.2)
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() }}
         env:
           WORKBENCH_TEST_GH_BRANCH: ${{ steps.ref.outputs.branch }}
           WORKBENCH_TEST_GH_OWNER: ${{ steps.ref.outputs.owner }}
@@ -131,7 +221,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-output-${{ matrix.os }}
+          name: test-output-macos-latest
           path: test-output*.log
           if-no-files-found: warn
 

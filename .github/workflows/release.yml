@@ -63,11 +63,18 @@ jobs:
             echo "proceed=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Lint, the security scans and the Linux suite only: the PR that brought
+  # the code to main ran every platform. The Linux suite stays because an
+  # admin bypass of main's ruleset can merge a PR that is behind main or
+  # whose checks have not finished, so the merged tree may never have been
+  # tested (docs/decisions-log.md D167).
   ci:
     name: ci
     needs: guard
     if: needs.guard.outputs.proceed == 'true'
     uses: ./.github/workflows/ci.yml
+    with:
+      platforms: linux
 
   propose:
     name: propose release

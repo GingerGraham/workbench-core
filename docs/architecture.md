@@ -712,7 +712,9 @@ shellcheck against the shell surface (`bin/wb`, `bootstrap.sh`, `lib/`,
 `ubuntu-latest`/`macos-latest`, on PR-open to `main`, manual dispatch, and
 `workflow_call` for `release.yml` (§14) to depend on. See the workflow
 file and D26 for the mechanics and the rationale behind the shellcheck
-baseline fixes that came with it.
+baseline fixes that came with it. Platform testing happens once per
+change, on its PR: `release.yml`'s run on `main` skips macOS, and a
+bump-only release PR skips both platforms (D167).
 
 Module CI tests each module with only core installed (D40).
 `.github/workflows/ecosystem.yml` covers the combination (D99): on both
