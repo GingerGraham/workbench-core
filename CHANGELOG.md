@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.39.1] - 2026-12-16
+
 ### Fixed
 
 - **A setting in `settings.sh` now reaches `wb tools` without `export`.**
