@@ -4,14 +4,6 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
-## [2.39.0] - 2026-12-16
-
-### Added
-
-- **A numbered picker for modules, `workbench_pick` (Core API 1.17).** It
-  lists rows on the terminal and prints the one you choose: type a number,
-  or part of a row to narrow the list, or `q` to give up.
-
 ### Fixed
 
 - **A setting in `settings.sh` now reaches `wb tools` without `export`.**
@@ -23,6 +15,14 @@ All notable changes to `workbench-core` are documented here.
   Lines you already uncommented work as they are. A value in your
   environment still wins, and the background sync timer doesn't read these
   files.
+
+## [2.39.0] - 2026-12-16
+
+### Added
+
+- **A numbered picker for modules, `workbench_pick` (Core API 1.17).** It
+  lists rows on the terminal and prints the one you choose: type a number,
+  or part of a row to narrow the list, or `q` to give up.
 
 ## [2.38.4] - 2026-12-16
 
