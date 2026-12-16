@@ -98,9 +98,9 @@ fi
 
 # ── 2. wb tools list groups discovered installers by owning module. ────────
 LIST_OUT="$(_wb_cmd_tools_list 2>&1)"
-if echo "${LIST_OUT}" | grep -q "alpha-tools:" \
-    && echo "${LIST_OUT}" | grep -q "terraform" \
-    && echo "${LIST_OUT}" | grep -q "gizmo"; then
+if grep -q "alpha-tools:" <<< "${LIST_OUT}" \
+    && grep -q "terraform" <<< "${LIST_OUT}" \
+    && grep -q "gizmo" <<< "${LIST_OUT}"; then
     ok "'wb tools list' groups discovered install-* tools under the declaring module's name"
 else
     fail "'wb tools list' did not list alpha-tools' installers as expected"
@@ -195,7 +195,7 @@ else
     ok "'wb tools upgrade' (bare) skipped tools with no installed-<name> predicate (unresponsive)"
 fi
 
-if echo "${UPGRADE_OUT}" | grep -qi "unresponsive"; then
+if grep -qi "unresponsive" <<< "${UPGRADE_OUT}"; then
     ok "'wb tools upgrade' (bare) reports unresponsive tools in its summary"
 else
     fail "'wb tools upgrade' (bare) did not report any unresponsive tools"
@@ -251,19 +251,22 @@ fi
 # substring, so a plain `grep "installed"` would false-positive on every
 # row regardless of actual status.
 STATUS_OUT="$(_wb_cmd_tools_list --status 2>&1)"
-if echo "${STATUS_OUT}" | grep "gizmo" | grep -qE '[[:space:]]installed$'; then
+gizmo_row="$(grep "gizmo" <<< "${STATUS_OUT}" || true)"
+if grep -qE '[[:space:]]installed$' <<< "${gizmo_row}"; then
     ok "'wb tools list --status' shows gizmo as installed"
 else
     fail "'wb tools list --status' did not show gizmo as installed"
     echo "${STATUS_OUT}"
 fi
-if echo "${STATUS_OUT}" | grep "sprocket" | grep -qE 'not-installed$'; then
+sprocket_row="$(grep "sprocket" <<< "${STATUS_OUT}" || true)"
+if grep -qE 'not-installed$' <<< "${sprocket_row}"; then
     ok "'wb tools list --status' shows sprocket as not-installed"
 else
     fail "'wb tools list --status' did not show sprocket as not-installed"
     echo "${STATUS_OUT}"
 fi
-if echo "${STATUS_OUT}" | grep "terraform" | grep -qE 'unresponsive$'; then
+terraform_row="$(grep "terraform" <<< "${STATUS_OUT}" || true)"
+if grep -qE 'unresponsive$' <<< "${terraform_row}"; then
     ok "'wb tools list --status' shows terraform (no predicate) as unresponsive"
 else
     fail "'wb tools list --status' did not show terraform as unresponsive"
@@ -303,7 +306,7 @@ EOF
 workbench_cmd_add beta-tools "${BARE_B}" --private >/tmp/wb-tools-registry-add-beta.log 2>&1
 
 COLLECT_ERR="$(workbench_tools_collect 2>&1 >/dev/null)"
-if echo "${COLLECT_ERR}" | grep -qi "declared by both.*alpha-tools.*beta-tools"; then
+if grep -qi "declared by both.*alpha-tools.*beta-tools" <<< "${COLLECT_ERR}"; then
     ok "a friendly-name collision between two modules is warned about, naming both modules"
 else
     fail "no collision warning was produced for the duplicate 'terraform' friendly name"
@@ -356,7 +359,7 @@ EOF
 workbench_cmd_add gamma-tools "${BARE_G}" --private >/tmp/wb-tools-registry-add-gamma.log 2>&1
 
 RESERVED_ERR="$(workbench_tools_collect 2>&1 >/dev/null)"
-if echo "${RESERVED_ERR}" | grep -qi "reserved wb tools word"; then
+if grep -qi "reserved wb tools word" <<< "${RESERVED_ERR}"; then
     ok "'install-all' is warned about as a reserved word"
 else
     fail "no reserved-word warning was produced for 'install-all'"

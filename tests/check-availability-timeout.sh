@@ -118,7 +118,7 @@ else
     echo "${FUNCTIONS_OUT}"
 fi
 
-if echo "${FUNCTIONS_OUT}" | grep -q "fast-thing"; then
+if grep -q "fast-thing" <<< "${FUNCTIONS_OUT}"; then
     ok "'wb functions' still lists fast-thing (no predicate, unaffected by the timeout)"
 else
     fail "'wb functions' did not list fast-thing"
@@ -126,8 +126,8 @@ else
 fi
 
 # ── 3. The warning line names the timed-out predicate by name. ─────────────
-if echo "${FUNCTIONS_OUT}" | grep -q "predicate(s) for \[slow-thing\]" \
-    && echo "${FUNCTIONS_OUT}" | grep -q "exceeded ${WORKBENCH_AVAILABILITY_TIMEOUT_SECONDS}s"; then
+if grep -q "predicate(s) for \[slow-thing\]" <<< "${FUNCTIONS_OUT}" \
+    && grep -q "exceeded ${WORKBENCH_AVAILABILITY_TIMEOUT_SECONDS}s" <<< "${FUNCTIONS_OUT}"; then
     ok "warning line names slow-thing and the timeout that was exceeded"
 else
     fail "warning line did not name the timed-out predicate as expected"
@@ -145,7 +145,7 @@ else
     cat "${COUNTER_LOG}" 2>/dev/null
 fi
 
-if echo "${FUNCTIONS_OUT}" | grep -q "cached-thing-a" && echo "${FUNCTIONS_OUT}" | grep -q "cached-thing-b"; then
+if grep -q "cached-thing-a" <<< "${FUNCTIONS_OUT}" && grep -q "cached-thing-b" <<< "${FUNCTIONS_OUT}"; then
     ok "both cache-sharing names show as available (the shared probe succeeded)"
 else
     fail "cached-thing-a/cached-thing-b were not both listed as available"
@@ -159,7 +159,7 @@ START_TS2="$(date +%s)"
 ALL_OUT="$(WORKBENCH_FUNCTIONS_SHOW_ALL=true bash "${WB}" functions 2>&1)"
 END_TS2="$(date +%s)"
 ELAPSED2=$((END_TS2 - START_TS2))
-if [[ "${ELAPSED2}" -le 3 ]] && echo "${ALL_OUT}" | grep -q "slow-thing"; then
+if [[ "${ELAPSED2}" -le 3 ]] && grep -q "slow-thing" <<< "${ALL_OUT}"; then
     ok "WORKBENCH_FUNCTIONS_SHOW_ALL=true stays fast (${ELAPSED2}s) and shows slow-thing regardless of its predicate"
 else
     fail "WORKBENCH_FUNCTIONS_SHOW_ALL=true did not behave as expected (elapsed=${ELAPSED2}s)"

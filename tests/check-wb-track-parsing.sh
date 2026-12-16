@@ -54,19 +54,19 @@ setup_module core "branch:main"
 # ── 1. No arguments at all — unchanged pre-existing behaviour. ─────────────
 out="$(workbench_cmd_track 2>&1)"; rc=$?
 # shellcheck disable=SC2015
-[[ "${rc}" -eq 2 ]] && echo "${out}" | grep -qi "usage: wb track <name>" \
+[[ "${rc}" -eq 2 ]] && grep -qi "usage: wb track <name>" <<< "${out}" \
     && ok "no args at all: exit 2 with the usage line" \
     || fail "no args at all: unexpected result (rc=${rc}): ${out}"
 
 # ── 2. A known flag in the <name> slot ('wb track --latest') gets a
 #    targeted 'did you mean' hint, not the not-registered path. ────────────
 out="$(workbench_cmd_track --latest 2>&1)"; rc=$?
-if [[ "${rc}" -eq 2 ]] && echo "${out}" | grep -qi "did you mean 'wb track <module> --latest'"; then
+if [[ "${rc}" -eq 2 ]] && grep -qi "did you mean 'wb track <module> --latest'" <<< "${out}"; then
     ok "'wb track --latest' (no name): targeted did-you-mean hint"
 else
     fail "'wb track --latest' (no name): missing hint (rc=${rc}): ${out}"
 fi
-if echo "${out}" | grep -Eqi "is not registered|wb add"; then
+if grep -Eqi "is not registered|wb add" <<< "${out}"; then
     fail "'wb track --latest' (no name): still mentions the misleading 'wb add' path"
 else
     ok "'wb track --latest' (no name): no more misleading 'wb add' suggestion"
@@ -76,7 +76,7 @@ fi
 for flag in --branch --tag --commit; do
     out="$(workbench_cmd_track "${flag}" 2>&1)"; rc=$?
     # shellcheck disable=SC2015
-    [[ "${rc}" -eq 2 ]] && echo "${out}" | grep -qi "did you mean 'wb track <module> ${flag}'" \
+    [[ "${rc}" -eq 2 ]] && grep -qi "did you mean 'wb track <module> ${flag}'" <<< "${out}" \
         && ok "'wb track ${flag}' (no name): targeted did-you-mean hint" \
         || fail "'wb track ${flag}' (no name): missing hint (rc=${rc}): ${out}"
 done
@@ -84,7 +84,7 @@ done
 # ── 4. An unrecognised '--*' token in the <name> slot falls back to the
 #    generic usage line, not a fabricated 'did you mean'. ──────────────────
 out="$(workbench_cmd_track --bogus 2>&1)"; rc=$?
-if [[ "${rc}" -eq 2 ]] && echo "${out}" | grep -qi "usage: wb track <name>" && ! echo "${out}" | grep -qi "did you mean"; then
+if [[ "${rc}" -eq 2 ]] && grep -qi "usage: wb track <name>" <<< "${out}" && ! grep -qi "did you mean" <<< "${out}"; then
     ok "'wb track --bogus' (no name): generic usage line, no fabricated hint"
 else
     fail "'wb track --bogus' (no name): unexpected result (rc=${rc}): ${out}"
@@ -94,7 +94,7 @@ fi
 #    not-registered path — this fix must not touch that case. ─────────────
 out="$(workbench_cmd_track ghost --latest 2>&1)"; rc=$?
 # shellcheck disable=SC2015
-[[ "${rc}" -eq 1 ]] && echo "${out}" | grep -q "'ghost' is not registered — run 'wb add ghost' first" \
+[[ "${rc}" -eq 1 ]] && grep -q "'ghost' is not registered — run 'wb add ghost' first" <<< "${out}" \
     && ok "unregistered real name: still reports not-registered, suggesting 'wb add ghost'" \
     || fail "unregistered real name: unexpected result (rc=${rc}): ${out}"
 

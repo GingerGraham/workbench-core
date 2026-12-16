@@ -86,7 +86,7 @@ else
     echo "${functions_out}"
 fi
 
-if echo "${functions_out}" | grep -q "gizmo-do-a-thing"; then
+if grep -q "gizmo-do-a-thing" <<< "${functions_out}"; then
     ok "wb functions still lists a function from the same file as the unset-variable reference"
 else
     fail "wb functions did not list gizmo-do-a-thing — the unset-variable line likely killed the whole process"

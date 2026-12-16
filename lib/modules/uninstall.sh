@@ -74,10 +74,23 @@ _wb_uninstall_ssh_conf() { printf '%s/.ssh/config.d/10-workbench.conf\n' "${HOME
 # Every module with state on disk except core, deregistered ones included:
 # 'wb remove' leaves their files behind too.
 _wb_uninstall_kept_modules() {
-    local name
+    local name all_names kept=""
+    # Read the whole list first, so every child process has exited before
+    # anything is written, then write once. Printing one name per pass while
+    # `workbench_list_all_modules` was still running as a process substitution
+    # let its exit (SIGCHLD) land mid-write; bash 3.2 on macOS does not
+    # restart an interrupted write and printed "printf: write error:
+    # Interrupted system call", which `wb uninstall` reports as an error.
+    all_names="$(workbench_list_all_modules)"
     while IFS= read -r name; do
-        [[ -n "${name}" && "${name}" != "core" ]] && printf '%s\n' "${name}"
-    done < <(workbench_list_all_modules)
+        if [[ -n "${name}" && "${name}" != "core" ]]; then
+            kept="${kept}${name}"$'\n'
+        fi
+    done <<< "${all_names}"
+    if [[ -n "${kept}" ]]; then
+        printf '%s' "${kept}"
+    fi
+    return 0
 }
 
 # _wb_uninstall_rc_files

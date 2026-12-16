@@ -153,9 +153,9 @@ else
 fi
 if [[ "${have_ssh}" == "true" ]]; then
     out="$(ssh -F "${S}" -G host.invalid </dev/null 2>/dev/null)"
-    printf '%s\n' "${out}" | grep -qx 'serveraliveinterval 15' \
+    grep -qx 'serveraliveinterval 15' <<< "${out}" \
         && ok "ssh: your ServerAliveInterval above the bottom block wins" || fail "ssh: $(printf '%s\n' "${out}" | grep serveraliveinterval)"
-    printf '%s\n' "${out}" | grep -qx 'hashknownhosts yes' \
+    grep -qx 'hashknownhosts yes' <<< "${out}" \
         && ok "ssh: the module's value applies where you set none" || fail "ssh: module default not applied"
 else
     skip "ssh not installed — precedence checks skipped"

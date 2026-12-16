@@ -231,9 +231,9 @@ check_shell() {
     local shell="$1" out own
     out="$(run_in_shell "${shell}" 'get-fixture-functions' 2>"${WORK}/${shell}-getter.err")"
 
-    if printf '%s\n' "${out}" | grep -q 'Fixture helpers — functions' \
-        && printf '%s\n' "${out}" | grep -qw 'fixture-one' \
-        && printf '%s\n' "${out}" | grep -qw 'fixture-two'; then
+    if grep -q 'Fixture helpers — functions' <<< "${out}" \
+        && grep -qw 'fixture-one' <<< "${out}" \
+        && grep -qw 'fixture-two' <<< "${out}"; then
         ok "${shell}: get-fixture-functions is generated and lists both functions (incl. the 'function name {' form)"
     else
         fail "${shell}: get-fixture-functions did not list both functions"
@@ -241,16 +241,16 @@ check_shell() {
         cat "${WORK}/${shell}-getter.err"
     fi
 
-    if printf '%s\n' "${out}" | grep -q 'Fixture helpers — aliases' \
-        && printf '%s\n' "${out}" | grep -qw 'fx-one' \
-        && printf '%s\n' "${out}" | grep -qw 'fx-two'; then
+    if grep -q 'Fixture helpers — aliases' <<< "${out}" \
+        && grep -qw 'fx-one' <<< "${out}" \
+        && grep -qw 'fx-two' <<< "${out}"; then
         ok "${shell}: get-fixture-functions lists both aliases"
     else
         fail "${shell}: get-fixture-functions did not list both aliases"
         printf '%s\n' "${out}"
     fi
 
-    if printf '%s\n' "${out}" | grep -q 'fixture-other-os'; then
+    if grep -q 'fixture-other-os' <<< "${out}"; then
         fail "${shell}: get-fixture-functions lists the other OS's platform file"
     else
         ok "${shell}: get-fixture-functions leaves out the other OS's platform-tier file"
@@ -310,7 +310,7 @@ check_define_shell() {
         XDG_CACHE_HOME="${XDG_CACHE_HOME}" WORKBENCH_USER_EXT_ENABLED=false TERM=dumb skip_global_compinit=1 \
         PATH="${PATH}" "${shell}" "${flag}" \
         "fxd-clash() { echo host-owned; }; source '${REPO_ROOT}/lib/loader.sh'; get-fxdef-functions" 2>/dev/null)"
-    if printf '%s\n' "${out}" | grep -qw 'fxd-keep' && ! printf '%s\n' "${out}" | grep -qw 'fxd-clash'; then
+    if grep -qw 'fxd-keep' <<< "${out}" && ! grep -qw 'fxd-clash' <<< "${out}"; then
         ok "${shell}: the getter lists a workbench_alias_define name (fxd-keep) and not the name the host already owned (fxd-clash)"
     else
         fail "${shell}: getter output wrong for the define/clash fixture"
@@ -328,7 +328,7 @@ fi
 mkdir -p "${XDG_DATA_HOME}/workbench"
 printf 'fxd-clash|fxdef|function\n' > "${XDG_DATA_HOME}/workbench/alias-clashes.list"
 WBF_OUT="$(bash "${WB}" functions --no-pager fxd- 2>&1 </dev/null)"
-if printf '%s\n' "${WBF_OUT}" | grep -qw 'fxd-keep' && ! printf '%s\n' "${WBF_OUT}" | grep -qw 'fxd-clash'; then
+if grep -qw 'fxd-keep' <<< "${WBF_OUT}" && ! grep -qw 'fxd-clash' <<< "${WBF_OUT}"; then
     ok "wb functions lists fxd-keep under Loaded aliases and leaves out the persisted clash fxd-clash"
 else
     fail "wb functions listing for the define/clash fixture"
@@ -336,7 +336,7 @@ else
 fi
 rm -f "${XDG_DATA_HOME}/workbench/alias-clashes.list"
 WBF_OUT="$(bash "${WB}" functions --no-pager fxd- 2>&1 </dev/null)"
-if printf '%s\n' "${WBF_OUT}" | grep -qw 'fxd-keep' && printf '%s\n' "${WBF_OUT}" | grep -qw 'fxd-clash'; then
+if grep -qw 'fxd-keep' <<< "${WBF_OUT}" && grep -qw 'fxd-clash' <<< "${WBF_OUT}"; then
     ok "wb functions with no persisted clash lists both names"
 else
     fail "wb functions without a clash list should list both names"

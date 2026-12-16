@@ -78,14 +78,14 @@ FUNCTIONS_OUT="$(bash "${WB}" functions 2>&1)"
 
 # ── 1. Unconditionally-defined names show exactly as the old static-grep
 #    approach would have shown them — same name, same section. ────────────
-if echo "${FUNCTIONS_OUT}" | grep -q "livestate-plain-thing"; then
+if grep -q "livestate-plain-thing" <<< "${FUNCTIONS_OUT}"; then
     ok "'wb functions' lists the unconditionally-defined function livestate-plain-thing"
 else
     fail "'wb functions' did not list livestate-plain-thing"
     echo "${FUNCTIONS_OUT}"
 fi
 
-if echo "${FUNCTIONS_OUT}" | grep -q "livestate-plain-alias"; then
+if grep -q "livestate-plain-alias" <<< "${FUNCTIONS_OUT}"; then
     ok "'wb functions' lists the unconditionally-defined alias livestate-plain-alias"
 else
     fail "'wb functions' did not list livestate-plain-alias"
@@ -103,14 +103,14 @@ else
     ok "precondition: livestate-definitely-missing-tool-xyz is genuinely absent, so the guarded definitions never run"
 fi
 
-if echo "${FUNCTIONS_OUT}" | grep -q "livestate-guarded-thing"; then
+if grep -q "livestate-guarded-thing" <<< "${FUNCTIONS_OUT}"; then
     fail "'wb functions' listed livestate-guarded-thing — it was never actually defined (its guard's condition is false), the old static-grep approach's known inaccuracy"
     echo "${FUNCTIONS_OUT}"
 else
     ok "'wb functions' correctly omits livestate-guarded-thing (the accuracy improvement over static grep)"
 fi
 
-if echo "${FUNCTIONS_OUT}" | grep -q "livestate-guarded-alias"; then
+if grep -q "livestate-guarded-alias" <<< "${FUNCTIONS_OUT}"; then
     fail "'wb functions' listed livestate-guarded-alias — it was never actually defined"
     echo "${FUNCTIONS_OUT}"
 else
@@ -136,7 +136,7 @@ if [[ -n "${CURRENT_DIR}" ]]; then
     ' 2>&1)"
 fi
 
-if echo "${GROUND_TRUTH}" | grep -q "plain:defined" && echo "${GROUND_TRUTH}" | grep -q "guarded:undefined"; then
+if grep -q "plain:defined" <<< "${GROUND_TRUTH}" && grep -q "guarded:undefined" <<< "${GROUND_TRUTH}"; then
     ok "ground truth confirms: plain-thing is really defined, guarded-thing really is not"
 else
     fail "ground truth check itself did not behave as expected"

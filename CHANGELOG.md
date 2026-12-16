@@ -4,6 +4,27 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Test checks no longer fail at random on slow runners.** About 180 checks
+  in `tests/` fed command output to `grep -q` through `echo` or `printf`
+  and a pipe. `grep -q` stops at the first match, the writer can then fail
+  with "Broken pipe", and under `pipefail` that turned a match into a
+  failure. On macOS CI, `wb version` reported a registered file as
+  missing when it was there, which held back the Release workflow's
+  "propose release" job. The checks now hand `grep` the text directly
+  (`grep -q ... <<< "${VAR}"`), and a new check,
+  `tests/check-no-echo-pipe-grep-q.sh`, fails on the pattern. See
+  `docs/decisions-log.md` D159.
+
+### Fixed
+
+- **`wb uninstall` is less exposed to an interrupted write.** Listing the
+  modules it leaves behind wrote one name at a time while another command
+  was still finishing. On macOS CI that once ended in "printf: write error:
+  Interrupted system call". The list is now read in full and written once.
+  Output is unchanged.
+
 ## [2.38.0] - 2026-12-15
 
 ### Added

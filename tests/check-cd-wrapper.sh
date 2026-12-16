@@ -59,7 +59,7 @@ ${body}" 2>&1
 
 assert_no_markers() {
     local label="$1" output="$2"
-    if printf '%s\n' "${output}" | grep -Eq "${MARKERS_RE}"; then
+    if grep -Eq "${MARKERS_RE}" <<< "${output}"; then
         fail "${label}: a host alias or wrapper ran inside workbench code:"
         printf '%s\n' "${output}" | grep -E "${MARKERS_RE}" | sort | uniq -c
     else
@@ -135,7 +135,7 @@ for entry in ${lib_dir_checks}; do
 . '${REPO_ROOT}/${file}' >/dev/null 2>&1
 declare -F log_info >/dev/null && echo LOG_SOURCED=yes || echo LOG_SOURCED=no")"
         assert_no_markers "sourcing ${file}" "${OUT}"
-        if printf '%s\n' "${OUT}" | grep -q '^LOG_SOURCED=yes$'; then
+        if grep -q '^LOG_SOURCED=yes$' <<< "${OUT}"; then
             ok "${file} resolved its own directory (it sourced log.sh from it)"
         else
             fail "${file} did not find log.sh next to itself"

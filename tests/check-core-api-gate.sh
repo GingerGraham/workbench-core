@@ -137,7 +137,7 @@ else
 fi
 
 STATUS_OUT="$(_wb_cmd_status 2>&1)"
-if printf '%s\n' "${STATUS_OUT}" | grep -q "gate-mod held: needs Core API >=9.0 <10.0 — run 'wb update'"; then
+if grep -q "gate-mod held: needs Core API >=9.0 <10.0 — run 'wb update'" <<< "${STATUS_OUT}"; then
     ok "'wb status' shows the held line"
 else
     fail "'wb status' does not show the held line"
@@ -154,7 +154,7 @@ if [[ "$(printf '%s\n' "${STATUS_OUT}" | head -n1)" == "workbench-core ${RELEASE
 else
     fail "'wb status' first line is '$(printf '%s\n' "${STATUS_OUT}" | head -n1)'"
 fi
-if printf '%s\n' "${STATUS_OUT}" | grep -q 'still records'; then
+if grep -q 'still records' <<< "${STATUS_OUT}"; then
     fail "'wb status' printed a drift line while the version file is current"
 else
     ok "'wb status' prints no drift line when the version file matches the running level"
@@ -165,7 +165,7 @@ fi
 # it, the faked file value does not.
 fake_api 0.5
 STATUS_STALE="$(_wb_cmd_status 2>&1)"
-if printf '%s\n' "${STATUS_STALE}" | grep -qF "  the version file still records Core API 0.5; the next 'wb update' or 'wb apply' rewrites it"; then
+if grep -qF "  the version file still records Core API 0.5; the next 'wb update' or 'wb apply' rewrites it" <<< "${STATUS_STALE}"; then
     ok "'wb status' reports a version file that lags the running level"
 else
     fail "'wb status' did not report the lagging version file"
@@ -176,7 +176,7 @@ if [[ "$(printf '%s\n' "${STATUS_STALE}" | head -n1)" == "workbench-core ${RELEA
 else
     fail "'wb status' header followed the version file: '$(printf '%s\n' "${STATUS_STALE}" | head -n1)'"
 fi
-if printf '%s\n' "${STATUS_STALE}" | grep -q 'gate-mod: this version needs Core API'; then
+if grep -q 'gate-mod: this version needs Core API' <<< "${STATUS_STALE}"; then
     fail "'wb status' judged gate-mod against the stale file value (D108 must use the running level)"
     printf '%s\n' "${STATUS_STALE}"
 else

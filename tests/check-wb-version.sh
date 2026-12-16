@@ -30,7 +30,7 @@ mkdir -p "${HOME}"
 
 # ── 1. `wb version` runs cleanly and prints a release line ─────────────────
 OUT="$(bash "${WB}" version 2>&1)"
-if echo "${OUT}" | grep -q "^\[INFO\]  workbench-core release:"; then
+if grep -q "^\[INFO\]  workbench-core release:" <<< "${OUT}"; then
     ok "wb version prints a release version line"
 else
     fail "wb version did not print a release version line"
@@ -56,7 +56,7 @@ fi
 MISSING=""
 while IFS= read -r relpath; do
     [[ -z "${relpath}" ]] && continue
-    if ! echo "${OUT}" | grep -qF "  ${relpath}  v"; then
+    if ! grep -qF "  ${relpath}  v" <<< "${OUT}"; then
         MISSING="${MISSING}${relpath}\n"
     fi
 done < "${WORK}/expected-dispatch-files.txt"
@@ -155,8 +155,8 @@ rm -f "${VERSION_FILE}"
 OUT_NOFILE="$(bash "${WB}" version 2>&1)"
 rc=$?
 if [[ "${rc}" -eq 0 ]] \
-    && printf '%s\n' "${OUT_NOFILE}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
-    && ! printf '%s\n' "${OUT_NOFILE}" | grep -q "still records"; then
+    && grep -qFx "[INFO]  Core API: ${EXPECTED_API}" <<< "${OUT_NOFILE}" \
+    && ! grep -q "still records" <<< "${OUT_NOFILE}"; then
     ok "wb version with no version file: prints 'Core API: ${EXPECTED_API}', no drift line, exit 0"
 else
     fail "wb version with no version file (rc=${rc})"
@@ -167,8 +167,8 @@ fi
 mkdir -p "$(dirname "${VERSION_FILE}")"
 printf 'CORE_API_VERSION=1.0\n' > "${VERSION_FILE}"
 OUT_DRIFT="$(bash "${WB}" version 2>&1)"
-if printf '%s\n' "${OUT_DRIFT}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
-    && printf '%s\n' "${OUT_DRIFT}" | grep -q "still records 1.0"; then
+if grep -qFx "[INFO]  Core API: ${EXPECTED_API}" <<< "${OUT_DRIFT}" \
+    && grep -q "still records 1.0" <<< "${OUT_DRIFT}"; then
     ok "wb version with a stale version file: shows the running level and a 'still records 1.0' line"
 else
     fail "wb version with a stale version file did not show the drift line"
@@ -183,8 +183,8 @@ fi
 # 6c. Version file at the running level: no drift line.
 printf 'CORE_API_VERSION=%s\n' "${EXPECTED_API}" > "${VERSION_FILE}"
 OUT_SAME="$(bash "${WB}" version 2>&1)"
-if printf '%s\n' "${OUT_SAME}" | grep -qFx "[INFO]  Core API: ${EXPECTED_API}" \
-    && ! printf '%s\n' "${OUT_SAME}" | grep -q "still records"; then
+if grep -qFx "[INFO]  Core API: ${EXPECTED_API}" <<< "${OUT_SAME}" \
+    && ! grep -q "still records" <<< "${OUT_SAME}"; then
     ok "wb version with a current version file: no drift line"
 else
     fail "wb version with a current version file printed a drift line"

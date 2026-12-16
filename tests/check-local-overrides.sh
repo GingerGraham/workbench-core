@@ -161,26 +161,26 @@ test_log="$(printf '%s\n' "${OUT}" | grep '^TEST_LOG=' | sed 's/^TEST_LOG=//')"
 # 4. settings.sh's early pass still gates tier behaviour: WORKBENCH_PLAIN_SHELL
 #    set there forces WORKBENCH_SHOW_FUNCTIONS off and the plain prompt
 #    engine, exactly like the old single-file 90-local.sh did.
-if printf '%s\n' "${OUT}" | grep -q '^SHOW_FUNCTIONS=false$'; then
+if grep -q '^SHOW_FUNCTIONS=false$' <<< "${OUT}"; then
     ok "settings.sh's early pass still gates WORKBENCH_SHOW_FUNCTIONS via WORKBENCH_PLAIN_SHELL"
 else
     fail "settings.sh's early pass did not gate WORKBENCH_SHOW_FUNCTIONS as expected"
 fi
-if printf '%s\n' "${OUT}" | grep -q '^PROMPT_ENGINE=plain$'; then
+if grep -q '^PROMPT_ENGINE=plain$' <<< "${OUT}"; then
     ok "settings.sh's early pass still gates the plain prompt fallback via WORKBENCH_PLAIN_SHELL"
 else
     fail "settings.sh's early pass did not select the plain prompt engine as expected"
 fi
 
 # 5. settings.sh's final pass wins over a tier that touched the same var.
-if printf '%s\n' "${OUT}" | grep -q '^SOME_VAR=fromsettings$'; then
+if grep -q '^SOME_VAR=fromsettings$' <<< "${OUT}"; then
     ok "settings.sh's final pass still wins over a tier that also set the same variable"
 else
     fail "a tier's value survived settings.sh's final pass unexpectedly: $(printf '%s\n' "${OUT}" | grep '^SOME_VAR=')"
 fi
 
 # 6. another local/*.sh file is callable, without touching settings.sh.
-if printf '%s\n' "${OUT}" | grep -q '^EXTRA_FN=true$'; then
+if grep -q '^EXTRA_FN=true$' <<< "${OUT}"; then
     ok "a second, genuinely open local/*.sh file's function is callable in a new shell"
 else
     fail "local/zz-widget.sh's function was not sourced/callable"
@@ -207,7 +207,7 @@ fi
 # 9. Module-shipped override ran before the tier: the tier's
 #    ${THEME_VAR:-tierdefault} picked up the override's value, not its
 #    own fallback.
-if printf '%s\n' "${OUT}" | grep -q '^THEME_VAR=fromoverride$'; then
+if grep -q '^THEME_VAR=fromoverride$' <<< "${OUT}"; then
     ok "a module-shipped override file is sourced before the module's own tier content"
 else
     fail "the tier's own default won instead of the override's value: $(printf '%s\n' "${OUT}" | grep '^THEME_VAR=')"
@@ -216,7 +216,7 @@ fi
 # 10. settings.sh still wins over BOTH the tier's and the override's
 #     value for the same variable (SOME_VAR) — strictly stronger than
 #     check 5, now that a module override is also in the mix.
-if printf '%s\n' "${OUT}" | grep -q '^SOME_VAR=fromsettings$'; then
+if grep -q '^SOME_VAR=fromsettings$' <<< "${OUT}"; then
     ok "settings.sh's final pass wins over a module-shipped override, not just a tier"
 else
     fail "settings.sh did not win over the module override: $(printf '%s\n' "${OUT}" | grep '^SOME_VAR=')"

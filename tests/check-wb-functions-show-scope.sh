@@ -83,21 +83,21 @@ bash "${WB}" add widget-module "${BARE}" --private >/tmp/wb-show-scope-add.log 2
 #    the documented default — only an explicit --no-aliases trims it). ─────
 default_out="$(bash "${WB}" functions --no-pager 2>&1)"
 
-if echo "${default_out}" | grep -q '\[INFO\] Loaded aliases:'; then
+if grep -q '\[INFO\] Loaded aliases:' <<< "${default_out}"; then
     ok "default 'wb functions' still includes the Loaded aliases section"
 else
     fail "default 'wb functions' unexpectedly dropped the Loaded aliases section"
     echo "${default_out}"
 fi
 
-if echo "${default_out}" | grep -q "widget-alias"; then
+if grep -q "widget-alias" <<< "${default_out}"; then
     ok "default 'wb functions' lists the synthetic module's alias"
 else
     fail "default 'wb functions' did not list widget-alias"
     echo "${default_out}"
 fi
 
-if echo "${default_out}" | grep -q "widget-do-a-thing"; then
+if grep -q "widget-do-a-thing" <<< "${default_out}"; then
     ok "default 'wb functions' still lists loaded functions alongside aliases"
 else
     fail "default 'wb functions' did not list widget-do-a-thing"
@@ -107,21 +107,21 @@ fi
 #    getters — the shape the automatic startup banner now uses. ────────────
 trimmed_out="$(bash "${WB}" functions --no-pager --no-aliases 2>&1)"
 
-if echo "${trimmed_out}" | grep -q '\[INFO\] Loaded aliases:'; then
+if grep -q '\[INFO\] Loaded aliases:' <<< "${trimmed_out}"; then
     fail "--no-aliases did not suppress the Loaded aliases section"
     echo "${trimmed_out}"
 else
     ok "--no-aliases suppresses the Loaded aliases section"
 fi
 
-if echo "${trimmed_out}" | grep -q "widget-do-a-thing"; then
+if grep -q "widget-do-a-thing" <<< "${trimmed_out}"; then
     ok "--no-aliases still lists loaded functions"
 else
     fail "--no-aliases unexpectedly dropped loaded functions too"
     echo "${trimmed_out}"
 fi
 
-if echo "${trimmed_out}" | grep -q "get-widget-functions.*Widget helpers"; then
+if grep -q "get-widget-functions.*Widget helpers" <<< "${trimmed_out}"; then
     ok "--no-aliases still lists getters"
 else
     fail "--no-aliases unexpectedly dropped the getters section"
@@ -139,7 +139,7 @@ source "${REPO_ROOT}/lib/core/log.sh"
 source "${REPO_ROOT}/lib/core/functions.sh"
 
 get_functions_out="$(get-functions --no-pager --no-aliases 2>&1)"
-if echo "${get_functions_out}" | grep -q '\[INFO\] Loaded aliases:'; then
+if grep -q '\[INFO\] Loaded aliases:' <<< "${get_functions_out}"; then
     fail "get-functions did not forward --no-aliases through to 'wb functions'"
     echo "${get_functions_out}"
 else

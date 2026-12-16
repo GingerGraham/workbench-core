@@ -278,19 +278,19 @@ CONF
         *) ok "loader: skipped ${OTHER}.sh, which is for another distribution" ;;
     esac
 
-    if printf '%s\n' "${out}" | grep -q 'acme_family_fn'; then
+    if grep -q 'acme_family_fn' <<< "${out}"; then
         ok "getter: lists the family file's functions"
     else
         fail "getter: does not list the family file's functions"
     fi
     if [[ "${LIVE_ID}" != "${FAMILY}" ]]; then
-        if printf '%s\n' "${out}" | grep -q 'acme_id_fn'; then
+        if grep -q 'acme_id_fn' <<< "${out}"; then
             ok "getter: lists the exact-ID file's functions"
         else
             fail "getter: does not list the exact-ID file's functions"
         fi
     fi
-    if printf '%s\n' "${out}" | grep -q 'acme_other_fn'; then
+    if grep -q 'acme_other_fn' <<< "${out}"; then
         fail "getter: lists functions from ${OTHER}.sh, which doesn't apply to this host"
     else
         ok "getter: leaves out ${OTHER}.sh, which doesn't apply to this host"

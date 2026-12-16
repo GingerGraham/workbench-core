@@ -207,7 +207,7 @@ fi
 # 2. Start a shell through the stub; the migration warning (the rc file had
 #    content, so a backup was made) is expected until it is acknowledged.
 STARTUP_OUT="$(run_shell "${HOST_HOME}/.bashrc" ". '${WORK}/snapshot.sh'; snapshot_shell_state '${WORK}/distro-after.txt'; wb reload >/dev/null 2>&1; snapshot_shell_state '${WORK}/distro-reload.txt'")"
-if printf '%s\n' "${STARTUP_OUT}" | grep -q "Shell rc migration pending"; then
+if grep -q "Shell rc migration pending" <<< "${STARTUP_OUT}"; then
     ok "distro-style: an unacknowledged rc-stub backup still warns"
 else
     fail "distro-style: expected the migration warning before acknowledging the backup"
@@ -215,7 +215,7 @@ fi
 
 # 3. The host's wrappers never ran inside workbench code, and the loader
 #    still found its own directory.
-if printf '%s\n' "${STARTUP_OUT}" | grep -Eq 'ALIAS-LS-RAN|ALIAS-CD-RAN|WRAPPER-CALLED'; then
+if grep -Eq 'ALIAS-LS-RAN|ALIAS-CD-RAN|WRAPPER-CALLED' <<< "${STARTUP_OUT}"; then
     fail "distro-style: a host alias or wrapper ran inside workbench code:"
     printf '%s\n' "${STARTUP_OUT}" | grep -E 'ALIAS-LS-RAN|ALIAS-CD-RAN|WRAPPER-CALLED' | sort | uniq -c
 else
@@ -300,7 +300,7 @@ BACKUPS="$(find "${HOST_DATA}/workbench/backups" -type f -name 'rc-stub-*' ! -na
 if [[ -n "${BACKUPS}" ]]; then
     printf '%s\n' "${BACKUPS}" | while IFS= read -r backup; do touch "${backup}.acknowledged"; done
     QUIET_OUT="$(run_shell "${HOST_HOME}/.bashrc" "true")"
-    if printf '%s\n' "${QUIET_OUT}" | grep -q "Shell rc migration pending"; then
+    if grep -q "Shell rc migration pending" <<< "${QUIET_OUT}"; then
         fail "distro-style: the migration warning still fires after acknowledging"
     else
         ok "distro-style: no migration warning once the backup is acknowledged"
