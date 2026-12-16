@@ -331,6 +331,8 @@ wb settings path         # print settings.sh's path, for scripts
 
 `settings.sh` is read before modules load and again at the end, so what you set there wins. A module's overrides file holds that module's defaults, deployed once for you to change. Only modules that ship one have it, and `settings.sh` wins over it.
 
+`wb` reads the `WORKBENCH_` settings in these files too, so `WORKBENCH_ALLOW_AUR=true` reaches `wb tools install` with or without `export` in front. A value already in your environment wins, so `WORKBENCH_ALLOW_AUR=false wb tools install <name>` overrides the file for one run. The background sync timer doesn't read these files.
+
 The editor is `VISUAL`, then `EDITOR`, then `nano`, `vim` or `vi`. After you save, workbench checks the file for syntax errors and offers to open it again if it finds one.
 
 ## Your shell

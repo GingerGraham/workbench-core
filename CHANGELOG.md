@@ -10,6 +10,18 @@ All notable changes to `workbench-core` are documented here.
   lists rows on the terminal and prints the one you choose: type a number,
   or part of a row to narrow the list, or `q` to give up.
 
+### Fixed
+
+- **A setting in `settings.sh` now reaches `wb tools` without `export`.**
+  Uncommenting `# WORKBENCH_ALLOW_AUR=true`, as the file offers it, did
+  nothing: installers run in a separate process, so AUR installs were still
+  refused. `wb` now reads the `WORKBENCH_` settings in `settings.sh` and in
+  your modules' overrides files itself, which also fixes
+  `WORKBENCH_BITWARDEN_SOURCE` and `WORKBENCH_DEBUG` for `wb` commands.
+  Lines you already uncommented work as they are. A value in your
+  environment still wins, and the background sync timer doesn't read these
+  files.
+
 ## [2.38.4] - 2026-12-16
 
 ### Fixed
