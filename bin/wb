@@ -1729,7 +1729,7 @@ _wb_tools_resolve() {
             continue
         fi
         IFS='|' read -r name abs_path func <<< "${hit}"
-        if printf '%s\n' "${seen}" | grep -qx -- "${func}"; then
+        if grep -qx -- "${func}" <<< "${seen}"; then
             continue
         fi
         seen="${seen}

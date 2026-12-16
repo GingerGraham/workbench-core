@@ -169,7 +169,7 @@ workbench_snapshot_prune() {
         count=$((count + 1))
         [[ "${count}" -le "${keep}" ]] && continue
         [[ -n "${current_target}" && "${all[$i]}" == "${current_target}" ]] && continue
-        if [[ -n "${pinned}" ]] && printf '%s\n' "${pinned}" | grep -qxF "$(basename "${all[$i]}")"; then
+        if [[ -n "${pinned}" ]] && grep -qxF "$(basename "${all[$i]}")" <<< "${pinned}"; then
             continue
         fi
         workbench_snapshot_remove "${all[$i]}"
