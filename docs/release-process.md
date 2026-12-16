@@ -100,9 +100,11 @@ accordingly.
 
 On every push to `main` (i.e. every feature-PR merge), `release.yml`:
 
-1. Runs `ci.yml` (lint + the full test suite) as a required first job —
-   this is the release's safety net; a red `ci` run blocks the release
-   outright, and this workflow never runs its own separate test pass.
+1. Runs `ci.yml` as a required first job, with `platforms: linux`: lint,
+   the security scans and the Linux test suite. The macOS suite already
+   ran on the feature PR that brought the code to `main`, and is not
+   repeated (D167). A red `ci` run blocks the release outright, and
+   this workflow never runs its own separate test pass.
 2. Walks every commit since the last `vX.Y.Z` tag, computing the highest
    severity that applies to each registered file and to the `core` scope.
 3. If nothing qualifies (severity `none` everywhere — a docs/chore-only
@@ -118,7 +120,11 @@ That PR is opened using a dedicated GitHub App's installation token, not
 `GITHUB_TOKEN` — a `GITHUB_TOKEN`-authored PR wouldn't trigger `ci.yml` at
 all (GitHub doesn't cascade workflow triggers from `GITHUB_TOKEN`-driven
 events), which would leave auto-merge waiting forever on a check that
-never runs. Once `ci.yml` passes on the release PR, GitHub merges it
+never runs. On the release PR, `ci.yml`'s `ci scope` job runs
+`.github/scripts/release/check-release-pr-diff.sh`; when the diff is
+bump-only (`VERSION`, `CHANGELOG.md` and version lines), both platform
+test jobs are skipped and report as passed (D167). Lint and the
+security scans still run. Once they pass, GitHub merges the PR
 itself — signing the merge commit, keeping history linear.
 
 `release-finalize.yml` then picks up: triggered when a `release/v*` PR
@@ -266,10 +272,12 @@ a release fails" below; don't leave it for the next merge to find.
 - Nothing here ever partially applies: `apply-bumps.sh` checks the
   CHANGELOG gate before writing anything, and a failed run leaves no
   partial commit on `main`.
-- **The release PR itself goes red**: `ci.yml` runs a second time on the
+- **The release PR itself goes red**: `ci.yml` runs again on the
   `release/v<version>` PR (this is what lets auto-merge fire in the first
-  place) — a failure there, however unlikely right after the same commit
-  passed on `main`, leaves the PR open with auto-merge armed but waiting.
+  place) — lint and the security scans only, unless `ci scope` found more
+  than the bump in the diff, in which case it runs every platform and
+  says why in a warning annotation. A failure leaves the PR open with
+  auto-merge armed but waiting.
   Treat it like any other red PR: fix and push to the release branch, or
   close it and let the next merge to `main` recompute the same pending
   bump from scratch.
