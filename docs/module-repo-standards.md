@@ -413,6 +413,27 @@ Full mechanics live in `workbench-core`'s `docs/release-process.md` and
 `docs/decisions-log.md` (D40, D47, D57).
 ````
 
+## Guard scripts every module repo carries
+
+Four scripts in `tests/` fail CI on shell patterns that work in a quick
+test and break on a user's machine or a CI runner (D110, D124, D157, D165).
+Each is carried byte-for-byte by `workbench-core`, `workbench-template` and
+every module repo, so module CI's "structural tests" job runs them on
+ubuntu and macOS:
+
+| Script | Fails on |
+|---|---|
+| `tests/check-no-bare-alias.sh` | an `alias` defined without `workbench_alias_define`, which replaces one the user already had |
+| `tests/check-no-bare-cd.sh` | a `cd` that is not `builtin cd`, or an `ls` that is not `command ls`, which run the host's own aliases |
+| `tests/check-no-local-in-loop.sh` | a bare `local` inside a loop, which zsh prints |
+| `tests/check-no-echo-pipe-grep-q.sh` | `echo` or `printf` piped into `grep -q`, which fails at random under `pipefail` |
+
+When one of these changes, edit it in core first, then copy it unchanged to
+every module repo and to `workbench-template`. A repo that has none of the
+directories a script scans is fine: missing paths are skipped. Adding a
+guard here means a repo that still has the pattern fails CI until it is
+fixed, so the copy and the fixes go in one PR.
+
 ## Governance files for module repos
 
 Every `workbench-*` module repo carries the same seven repo-governance

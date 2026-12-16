@@ -45,8 +45,11 @@ fail() { check_no=$((check_no + 1)); echo "FAIL: [$check_no] $*"; FAILED=$((FAIL
 # text (below) would match, so the scan skips this file by name.
 # `.github/scripts` is here because module CI runs those scripts under
 # pipefail in every module repo. `bin`, `lib` and `bootstrap.sh` are here
-# because bin/wb runs under pipefail and sources lib/ (D163, D164).
-SCAN_PATHS="${CHECK_NO_ECHO_GREP_PATHS:-tests .github/scripts bin lib bootstrap.sh}"
+# because bin/wb runs under pipefail and sources lib/ (D163, D164). `shell`
+# and `hooks` are a module repo's own code (D165). This file is carried
+# unchanged by every module repo, so the list covers all of them; a path
+# a repo does not have is skipped.
+SCAN_PATHS="${CHECK_NO_ECHO_GREP_PATHS:-tests .github/scripts bin lib bootstrap.sh shell hooks}"
 
 # The scanner. Prints "file:line: <text>" for each offending line. Kept in a
 # variable so the self-test below runs the same code.
