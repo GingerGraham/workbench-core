@@ -4,6 +4,24 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb` could misjudge a list lookup when its output was large.** Seven
+  places in `wb` and its libraries passed a list to `grep -q` through
+  `echo` or `printf` and a pipe. `grep -q` stops at the first match, the
+  writer can then fail with "Broken pipe", and under `pipefail` a name that
+  was in the list read as missing. It depended on timing, so it was rare
+  and hard to repeat. The affected lookups are: whether a tool was already
+  chosen in one `wb tools` run, whether a snapshot is pinned (when pruning
+  old snapshots and when sealing them), whether a snapshot has modified
+  files to back up, whether a deployed file is still in the module's
+  targets (when settling files a new version dropped), whether a deploy
+  entry applies to this OS, and whether GitHub's reply confirms a commit
+  pin (`wb track --commit`). Each now gives `grep` the text directly, or
+  matches it with `case`. The check that guards against the pattern
+  (`tests/check-no-echo-pipe-grep-q.sh`) now covers `bin`, `lib` and
+  `bootstrap.sh` too. See `docs/decisions-log.md` D164.
+
 ## [2.38.2] - 2026-12-16
 
 ### Fixed

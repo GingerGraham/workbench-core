@@ -193,8 +193,8 @@ workbench_resolve_commit_public() {
         return 1
     fi
     body="$(_wb_gh_curl "https://api.github.com/repos/${owner}/${repo}/commits/${sha}")" || return 1
-    printf '%s' "${body}" | grep -q "\"sha\": *\"${sha}" || \
-    printf '%s' "${body}" | grep -q "\"sha\":\"${sha}" || return 1
+    grep -q "\"sha\": *\"${sha}" <<< "${body}" || \
+    grep -q "\"sha\":\"${sha}" <<< "${body}" || return 1
     printf '%s\n' "${sha}"
 }
 

@@ -180,6 +180,25 @@ if [[ "$(workbench_resolve_commit_public o r "${GOOD_SHA:0:7}" 2>/dev/null)" == 
 else
     fail "a valid commit: pin (abbreviated or full) was refused"
 fi
+# A commit reply for a commit that touches many files is large, with the sha
+# on its first line. Run with SIGPIPE ignored, as some CI runners have it,
+# and under pipefail (set above): if the body is piped into `grep -q`, grep
+# exits at the first match, the writer gets EPIPE, and a real sha is
+# reported as missing (docs/decisions-log.md D159, D164).
+_big_body_result="$(
+    trap '' PIPE
+    # shellcheck disable=SC2317,SC2329  # invoked indirectly, by the resolver (SC2317 on shellcheck < 0.11)
+    _wb_gh_curl() {
+        printf '{"sha": "%s", "node_id": "x"}\n' "${GOOD_SHA}"
+        head -c 400000 /dev/zero | tr '\0' 'x'
+    }
+    workbench_resolve_commit_public o r "${GOOD_SHA}" 2>&1
+)"
+if [[ "${_big_body_result}" == "${GOOD_SHA}" ]]; then
+    ok "a commit: pin resolves when the API reply is large and SIGPIPE is ignored"
+else
+    fail "a large API reply made a real commit: pin fail: ${_big_body_result:0:200}"
+fi
 _pin_err="$(workbench_resolve_commit_public o r "../x" 2>&1 >/dev/null)"
 if [[ "${_pin_err}" == *"refusing it"* ]]; then
     ok "a refused commit: pin is logged, not silent"

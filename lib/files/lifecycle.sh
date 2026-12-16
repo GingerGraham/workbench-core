@@ -268,7 +268,7 @@ workbench_files_seal_snapshots() {
     for snap in "${snaps}"/*; do
         [[ -d "${snap}" && ! -L "${snap}" ]] || continue
         name="$(basename "${snap}")"
-        if [[ -n "${pinned}" ]] && printf '%s\n' "${pinned}" | grep -qxF "${name}"; then
+        if [[ -n "${pinned}" ]] && grep -qxF "${name}" <<< "${pinned}"; then
             continue
         fi
         if [[ "${snap}" == "${current}" ]]; then
@@ -538,7 +538,7 @@ _wb_files_recorded_sum() {
 # after the snapshot is unpinned and pruned this is the only copy left.
 _wb_files_backup_drift() {
     local module="$1" snap="$2" drift="$3" label="$4" dir st path
-    printf '%s\n' "${drift}" | grep -q '^[MA] ' || return 0
+    grep -q '^[MA] ' <<< "${drift}" || return 0
     dir="$(_wb_backup_path_new "${label}" "${module}")" || return 1
     while IFS=' ' read -r st path; do
         [[ "${st}" == "M" || "${st}" == "A" ]] || continue
@@ -579,8 +579,8 @@ workbench_files_targets() {
         [[ -z "${src}" ]] && continue
         if [[ -n "${platforms}" ]]; then
             case "${WORKBENCH_OS:-}" in
-                Mac)   printf '%s\n' "${platforms}" | tr ',' '\n' | grep -qx macos || continue ;;
-                Linux) printf '%s\n' "${platforms}" | tr ',' '\n' | grep -qx linux || continue ;;
+                Mac)   case ",${platforms}," in *,macos,*) ;; *) continue ;; esac ;;
+                Linux) case ",${platforms}," in *,linux,*) ;; *) continue ;; esac ;;
             esac
         fi
         chosen="${dest}"
@@ -1520,7 +1520,7 @@ workbench_files_settle_orphans() {
     targets="$(workbench_files_targets "${module}" | awk -F'|' '{ print $3 }')"
     while IFS='|' read -r dest kind state sha _; do
         [[ -z "${dest}" || "${state}" != "active" || "${kind}" == "overrides" ]] && continue
-        printf '%s\n' "${targets}" | grep -qxF "${dest}" && continue
+        grep -qxF "${dest}" <<< "${targets}" && continue
         real="$(_wb_expand_dest "${dest%/}")"
         if [[ "${kind}" != "layer" && "${sha}" != link:* && -f "${real}" && ! -L "${real}" ]] \
             && [[ "$(_wb_sha256 "${real}")" != "${sha}" ]]; then
