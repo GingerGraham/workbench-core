@@ -537,6 +537,30 @@ notes-list() {
 - Don't use fixed `printf '%-20s'` widths for values whose length you don't control, such as email addresses, paths or hostnames. A value longer than its width pushes every column after it out of line.
 - Declare `core_api: ">=1.16 <2.0"`, and still guard the call with `command -v` as above, falling back to `column -t`. A host on an older core may keep loading your file after an update.
 
+## Asking the user to choose
+
+`workbench_pick` shows a numbered list and prints what the user picks. Give it the same input as `workbench_table`: TAB-separated rows, header first.
+
+```bash
+# shell/notes.sh
+notes-open() {
+    local file
+    file="$({
+        printf '%s\t%s\t%s\n' NAME UPDATED PATH
+        printf '%s\t%s\t%s\n' work 2026-01-02 "${HOME}/notes/work.md"
+        printf '%s\t%s\t%s\n' home 2026-03-04 "${HOME}/notes/home.md"
+    } | workbench_pick --prompt "Note" --value-column 3 --hide-value)" || return 1
+    "${EDITOR:-vi}" "${file}"
+}
+```
+
+- The user types a number, or part of any cell to narrow the list. Text that matches one row selects it. `q` gives up.
+- `--value-column <n>` chooses the column printed (default 1), and `--hide-value` keeps it off the screen, for IDs and paths nobody reads.
+- `--default <n>` is the row that Enter takes. Without it, Enter asks again.
+- It returns 0 with the value, 1 when the user gives up or there are no rows, and 3, printing nothing, when there's no terminal. Take the choice as an argument too, and say so when you get 3.
+- Don't use it in anything that runs at shell start or from a timer.
+- Declare `core_api: ">=1.17 <2.0"`, and guard the call with `command -v workbench_pick`, with a plain prompt of your own as the fallback.
+
 ## Publishing module info and docs
 
 Optional, but recommended. `wb module info <name>` and `wb module docs <name>` let users find out what your module is and does without leaving the shell. Neither needs `core_api:`, so they work with the simplest manifest.

@@ -333,6 +333,163 @@ workbench_table() {
         }'
 }
 
+# ── Numbered picker (docs/decisions-log.md D169) ──────────────────────────
+# workbench_pick [--prompt <text>] [--default <n>] [--value-column <n>]
+#                [--hide-value] [--title-columns <n>]
+# Asks the user to choose one row. The input on stdin is the same as
+# workbench_table's: TAB-separated rows, header first. The list is shown on
+# the terminal, through workbench_table, with a "#" column in front, and the
+# chosen row's value column is printed on stdout, so a caller can write
+#     id="$(printf '%s\n' "${rows}" | workbench_pick --value-column 4 --hide-value)"
+#
+# At the prompt:
+#   a number         selects that row
+#   other text       is matched, ignoring case, against every cell (hidden
+#                    ones too): one match selects it, several are listed
+#                    with their numbers and the question is asked again
+#   Enter            takes --default, when there is one
+#   q                gives up
+# A number of up to three digits that is no row's number is refused; a
+# longer one is treated as text, so a year or an all-digit key ID filters.
+#
+# --value-column <n>   the column to print (default 1)
+# --hide-value         don't show that column (an item ID, a fingerprint)
+# --title-columns <n>  passed to workbench_table: the columns that title a
+#                      row's block on a narrow terminal (the number is
+#                      added to it)
+#
+# Returns 0 with the value on stdout, 1 when the user gives up (q or
+# end of input) or there are no rows, 2 for a bad option, and 3, printing
+# nothing, when there is no terminal to ask on.
+_wb_pick_show() { command cat >/dev/tty; }
+
+# Reads one answer into _wbp_answer, which the caller declares.
+_wb_pick_read() {
+    printf '%s' "$1" >/dev/tty
+    IFS= read -r _wbp_answer </dev/tty
+}
+
+# _wb_pick_view <hidden-column|0> [<row numbers>] — rows on stdin; adds the
+# "#" column, drops the hidden one, and keeps only the listed rows when any
+# are listed (one argument, space-separated: zsh doesn't split a variable).
+_wb_pick_view() {
+    awk -F '\t' -v hide="$1" -v keep="${2:-}" '
+        BEGIN { n = split(keep, k, " "); for (i = 1; i <= n; i++) want[k[i]] = 1 }
+        NR > 1 && n && !((NR - 1) in want) { next }
+        {
+            out = (NR == 1) ? "#" : NR - 1
+            for (i = 1; i <= NF; i++) if (i != hide) out = out "\t" $i
+            print out
+        }'
+}
+
+workbench_pick() {
+    local _wbp_prompt="Select" _wbp_default="" _wbp_column=1 _wbp_hide=0
+    local _wbp_titles=1 _wbp_rows _wbp_count _wbp_width _wbp_size
+    local _wbp_answer="" _wbp_choice="" _wbp_matches _wbp_ask _wbp_show
+    local _wbp_hidden=0
+
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --prompt)
+                [ $# -ge 2 ] || { log_error "workbench_pick: --prompt needs text"; return 2; }
+                _wbp_prompt="$2"; shift 2 ;;
+            --default|--value-column|--title-columns)
+                case "${2:-}" in
+                    ''|0|*[!0123456789]*)
+                        log_error "workbench_pick: $1 needs a number from 1 (got '${2:-}')"
+                        return 2 ;;
+                esac
+                case "$1" in
+                    --default)       _wbp_default="$2" ;;
+                    --value-column)  _wbp_column="$2" ;;
+                    --title-columns) _wbp_titles="$2" ;;
+                esac
+                shift 2 ;;
+            --hide-value) _wbp_hide=1; shift ;;
+            *)
+                log_error "workbench_pick: unknown option '$1'"
+                return 2 ;;
+        esac
+    done
+
+    # Read all of stdin before anything can return, so the producer never
+    # takes a SIGPIPE.
+    _wbp_rows="$(command cat)"
+    _wb_have_tty || return 3
+    _wbp_count="$(awk 'END { print (NR > 0 ? NR - 1 : 0) }' <<< "${_wbp_rows}")"
+    [ "${_wbp_count}" -ge 1 ] || return 1
+    [ "${_wbp_hide}" -eq 1 ] && _wbp_hidden="${_wbp_column}"
+    if [ -n "${_wbp_default}" ] && [ "${_wbp_default}" -gt "${_wbp_count}" ]; then
+        _wbp_default=""
+    fi
+
+    # stdout is a pipe while a caller captures the answer, so workbench_table
+    # can't find the width itself.
+    _wbp_size="$(stty size </dev/tty 2>/dev/null)"
+    _wbp_width="${_wbp_size#* }"
+    case "${_wbp_width}" in
+        ''|0|*[!0123456789]*) _wbp_width="${COLUMNS:-80}" ;;
+    esac
+
+    _wbp_ask="${_wbp_prompt} (1-${_wbp_count}, text to filter, q to quit)"
+    [ -n "${_wbp_default}" ] && _wbp_ask="${_wbp_ask} [${_wbp_default}]"
+    _wbp_show="all"
+
+    while [ -z "${_wbp_choice}" ]; do
+        if [ -n "${_wbp_show}" ]; then
+            [ "${_wbp_show}" = "all" ] && _wbp_show=""
+            _wb_pick_view "${_wbp_hidden}" "${_wbp_show}" <<< "${_wbp_rows}" \
+                | workbench_table --title-columns "$((_wbp_titles + 1))" --width "${_wbp_width}" \
+                | _wb_pick_show
+        fi
+        _wbp_show=""
+        _wb_pick_read "${_wbp_ask}: " || return 1
+        case "${_wbp_answer}" in
+            q|Q) return 1 ;;
+            '')  _wbp_choice="${_wbp_default}"; continue ;;
+        esac
+        case "${_wbp_answer}" in
+            *[!0123456789]*) ;;
+            *)
+                if [ "${#_wbp_answer}" -le 3 ]; then
+                    if [ "${_wbp_answer}" -ge 1 ] && [ "${_wbp_answer}" -le "${_wbp_count}" ]; then
+                        _wbp_choice="$((10#${_wbp_answer}))"
+                    else
+                        printf 'Enter a number from 1 to %s.\n' "${_wbp_count}" | _wb_pick_show
+                    fi
+                    continue
+                fi
+                ;;
+        esac
+        # ENVIRON, not -v: awk would read backslashes in a -v value as escapes.
+        _wbp_matches="$(_WBP_QUERY="${_wbp_answer}" awk -F '\t' '
+            BEGIN { q = tolower(ENVIRON["_WBP_QUERY"]) }
+            NR > 1 {
+                for (i = 1; i <= NF; i++)
+                    if (index(tolower($i), q)) { printf "%s%d", sep, NR - 1; sep = " "; break }
+            }' <<< "${_wbp_rows}")"
+        case "${_wbp_matches}" in
+            '')
+                printf 'Nothing matches "%s".\n' "${_wbp_answer}" | _wb_pick_show
+                _wbp_show="all" ;;
+            *' '*) _wbp_show="${_wbp_matches}" ;;
+            *)
+                _wbp_choice="${_wbp_matches}"
+                awk -F '\t' -v row="$((_wbp_choice + 1))" -v hide="${_wbp_hidden}" '
+                    NR == row {
+                        out = ""
+                        for (i = 1; i <= NF; i++) if (i != hide) out = out (out == "" ? "" : "  ") $i
+                        print "Selected: " out
+                    }' <<< "${_wbp_rows}" | _wb_pick_show
+                ;;
+        esac
+    done
+
+    awk -F '\t' -v row="$((_wbp_choice + 1))" -v col="${_wbp_column}" \
+        'NR == row { print $col }' <<< "${_wbp_rows}"
+}
+
 # ── Completion registration (docs/decisions-log.md D132) ──────────────────
 # workbench_complete <provider> <command>... — tab completion for module
 # commands, in bash and zsh, from one provider function the module writes in

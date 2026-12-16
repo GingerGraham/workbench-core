@@ -4,6 +4,12 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A numbered picker for modules, `workbench_pick` (Core API 1.17).** It
+  lists rows on the terminal and prints the one you choose: type a number,
+  or part of a row to narrow the list, or `q` to give up.
+
 ## [2.38.4] - 2026-12-16
 
 ### Fixed
