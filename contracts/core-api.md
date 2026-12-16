@@ -79,6 +79,20 @@ once core's own `core`-tier registration is sourced:
   option or a non-numeric value returns 2. A cell must not contain a TAB
   or a newline. **New in `CORE_API_VERSION` 1.16** (docs/decisions-log.md
   D158).
+- `workbench_pick [--prompt <text>] [--default <n>] [--value-column <n>]
+  [--hide-value] [--title-columns <n>]` — asks the user to choose one row.
+  Input on stdin is `workbench_table`'s: TAB-separated rows, header first.
+  The list is shown on `/dev/tty` with a `#` column in front; the chosen
+  row's value column (default 1) is printed on stdout. At the prompt a
+  number selects a row; other text is matched, ignoring case, against every
+  cell, the hidden one included (one match selects, several are listed with
+  their numbers and asked again); Enter takes `--default`; `q` gives up. A
+  number of up to three digits that is no row's number is refused, a longer
+  one is treated as text. `--hide-value` keeps the value column off the
+  screen; `--title-columns` is passed to `workbench_table` for narrow
+  terminals. Returns 0 with the value, 1 on `q`, end of input or no rows, 2
+  for a bad option, and 3, printing nothing, when there is no terminal. **New
+  in `CORE_API_VERSION` 1.17** (docs/decisions-log.md D169).
 - `workbench_complete <provider> <command>...` — tab completion for a
   module's commands, in bash and zsh, from one provider function written in
   plain shell. Core calls `<provider> <index> <word0> <word1> ...`: `<word0>`
@@ -230,7 +244,9 @@ the alias is never defined. Modules that call `workbench_port_in_use` or
 `workbench_port_pick` declare `core_api: ">=1.12 <2.0"`. Modules that call
 `workbench_complete` declare `core_api: ">=1.13 <2.0"`. Modules that call
 `workbench_table` declare `core_api: ">=1.16 <2.0"`, and guard the call
-with `command -v`, falling back to `column -t`.
+with `command -v`, falling back to `column -t`. Modules that call
+`workbench_pick` declare `core_api: ">=1.17 <2.0"`, and guard the call with
+`command -v`, falling back to a prompt of their own.
 
 ## Install-helper functions (`lib/core/installers-common.sh`)
 
