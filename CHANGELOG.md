@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.38.3] - 2026-12-16
+
 ### Fixed
 
 - **`wb` could misjudge a list lookup when its output was large.** Seven
