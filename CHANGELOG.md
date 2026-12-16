@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.39.0] - 2026-12-16
+
 ### Added
 
 - **A numbered picker for modules, `workbench_pick` (Core API 1.17).** It
