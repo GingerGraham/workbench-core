@@ -56,12 +56,16 @@ workbench_catalog_lookup() {
 # Prints the member module names, one per line, or nothing (exit 1) if the
 # bundle isn't known.
 workbench_catalog_bundle_modules() {
-    local bundle="$1" file n members member
+    local bundle="$1" file n members member member_lines
     file="$(_wb_catalog_bundles_file)"
     [[ -f "${file}" ]] || return 1
     while IFS='|' read -r n members; do
         [[ -z "${n}" || "${n}" == \#* ]] && continue
         if [[ "${n}" == "${bundle}" ]]; then
+            # Split the list first, so `tr` has exited before anything is
+            # written. Printing from inside a loop fed by a process
+            # substitution wrote while that child could still be ending.
+            member_lines="$(printf '%s\n' "${members}" | tr ',' '\n')"
             while IFS= read -r member; do
                 [[ -z "${member}" ]] && continue
                 if workbench_valid_module_name "${member}"; then
@@ -69,7 +73,7 @@ workbench_catalog_bundle_modules() {
                 else
                     log_warn "workbench_catalog_bundle_modules: bundle '${bundle}' lists '${member}', not a valid module name — skipping"
                 fi
-            done < <(printf '%s\n' "${members}" | tr ',' '\n')
+            done <<< "${member_lines}"
             return 0
         fi
     done < "${file}"

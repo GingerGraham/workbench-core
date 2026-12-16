@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Listing a bundle's modules could print an error on a busy machine.**
+  `wb install --bundle` and bundle completion split the member list in a
+  process that was still finishing while names were being printed. On macOS
+  CI that once ended in "printf: write error: Interrupted system call". The
+  list is now split in full before anything is printed. Output is unchanged.
+
 ## [2.38.3] - 2026-12-16
 
 ### Fixed
