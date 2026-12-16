@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.38.4] - 2026-12-16
+
 ### Fixed
 
 - **Listing a bundle's modules could print an error on a busy machine.**
