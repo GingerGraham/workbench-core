@@ -438,6 +438,8 @@ Every `register.shell` file is loaded into zsh as well as bash, and module CI te
 
 Installer files are never loaded into the user's shell. `wb tools` runs them in bash, with `WORKBENCH_SHELL=bash`, whatever the user's shell is.
 
+An installer and its `installed-<name>` function see the user's `WORKBENCH_` settings from `settings.sh` and the overrides files, with or without `export`. Give a setting that your installer reads a `WORKBENCH_` name: any other variable reaches it only if the user exports it.
+
 Shell files must also run in bash 3.2, which macOS ships: no associative arrays, no `${var,,}` or `${var^^}`, and no `mapfile`.
 
 ### Never run a tool that may be missing

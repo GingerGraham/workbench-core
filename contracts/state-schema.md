@@ -296,7 +296,9 @@ ${XDG_CONFIG_HOME:-~/.config}/workbench/user/*.sh
 ```
 
 `workbench/local/` replaces the old single-file `90-local.sh`
-(docs/decisions-log.md D22). `settings.sh` is the one reserved filename in
+(docs/decisions-log.md D22). `bin/wb` reads `settings.sh` and the module
+overrides files too, and exports the `WORKBENCH_*` variables they set
+(D173). `settings.sh` is the one reserved filename in
 that directory, keeping exactly `90-local.sh`'s old two-pass semantics:
 sourced first (so flags it sets gate later tiers) and again at the very end
 (so it wins over anything a tier also touched) — this is where the

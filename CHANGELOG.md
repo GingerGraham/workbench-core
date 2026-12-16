@@ -4,6 +4,18 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A setting in `settings.sh` now reaches `wb tools` without `export`.**
+  Uncommenting `# WORKBENCH_ALLOW_AUR=true`, as the file offers it, did
+  nothing: installers run in a separate process, so AUR installs were still
+  refused. `wb` now reads the `WORKBENCH_` settings in `settings.sh` and in
+  your modules' overrides files itself, which also fixes
+  `WORKBENCH_BITWARDEN_SOURCE` and `WORKBENCH_DEBUG` for `wb` commands.
+  Lines you already uncommented work as they are. A value in your
+  environment still wins, and the background sync timer doesn't read these
+  files.
+
 ## [2.39.0] - 2026-12-16
 
 ### Added

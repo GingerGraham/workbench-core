@@ -520,7 +520,8 @@ _wb_scaffold_local_overrides() {
 # Sourced twice by lib/loader.sh: once early (before the loader tiers, so
 # flags set here gate their behaviour) and again at the very end (so it
 # wins over anything a tier also touched). Uncomment any of the switches
-# below to change this shell's behaviour.
+# below to change this shell's behaviour. 'wb' reads the WORKBENCH_*
+# settings here too, with or without 'export'.
 #
 # Any OTHER *.sh file dropped into this same directory (workbench/local/)
 # is sourced once, together, filename-sorted, right after this file's
@@ -4937,6 +4938,66 @@ _wb_cmd_help() {
     esac
 }
 
+# ── the user's settings (docs/decisions-log.md D173) ─────────────────────
+# A line like 'WORKBENCH_ALLOW_AUR=true' in settings.sh needs no 'export' to
+# reach a shell function. This file is a separate process, and so are the
+# installers it runs, so it reads the same files itself.
+
+# _wb_settings_read <dir> — for a subshell only, never the wb process
+# itself: it sources user-written files. Reads module overrides and
+# then settings.sh, the loader's order, and writes an 'export NAME=value'
+# line to fd 3 for each WORKBENCH_* variable they set. A variable already in
+# wb's environment is never written, so 'WORKBENCH_X=y wb ...' still wins.
+_wb_settings_read() {
+    set +e +u +o pipefail
+    local _wb_sr_dir="$1" _wb_sr_file _wb_sr_name _wb_sr_was _wb_sr_env
+    _wb_sr_env=" $(compgen -e | tr '\n' ' ') "
+    # wb holds some WORKBENCH_* values of its own (platform detection,
+    # library defaults). Remember them, to report only what the files change.
+    for _wb_sr_name in $(compgen -v WORKBENCH_); do
+        printf -v "_wb_sr_was_${_wb_sr_name}" '=%s' "${!_wb_sr_name}"
+    done
+    # 3>&- keeps fd 3 from anything those files start.
+    for _wb_sr_file in "${_wb_sr_dir}"/overrides/*.sh; do
+        # shellcheck disable=SC1090
+        [[ -f "${_wb_sr_file}" ]] && bash -n "${_wb_sr_file}" && source "${_wb_sr_file}" 3>&-
+    done
+    # shellcheck disable=SC1091
+    [[ -f "${_wb_sr_dir}/settings.sh" ]] && source "${_wb_sr_dir}/settings.sh" 3>&-
+    set +e +u
+    IFS=$' \t\n'
+    for _wb_sr_name in $(compgen -v WORKBENCH_); do
+        [[ "${_wb_sr_env}" == *" ${_wb_sr_name} "* ]] && continue
+        _wb_sr_was="_wb_sr_was_${_wb_sr_name}"
+        [[ "${!_wb_sr_was:-}" == "=${!_wb_sr_name}" ]] && continue
+        printf 'export %s=%q\n' "${_wb_sr_name}" "${!_wb_sr_name}" >&3
+    done
+}
+
+# _wb_settings_import — exports those settings to wb, and so to every
+# installer and hook it runs. Whatever the files print is discarded and
+# they get no input, so nothing in them can prompt or add to wb's output.
+#
+# Reads up to an end marker, not to end of file: a background job started by
+# one of those files can keep a copy of the pipe open for as long as it runs.
+# 'exec' rather than redirections on a command, so the subshell saves no copy
+# of wb's own output for such a job to hold either.
+# The inner parentheses keep 'exit' in those files from skipping the marker.
+_wb_settings_import() {
+    local dir line assignments=""
+    [[ "${_WB_SKIP_SETTINGS:-}" == "true" ]] && return 0
+    dir="$(_wb_settings_local_dir)"
+    [[ -f "${dir}/settings.sh" || -d "${dir}/overrides" ]] || return 0
+    while IFS= read -r line; do
+        [[ "${line}" == "_wb_settings_end" ]] && break
+        assignments="${assignments}${line}"$'\n'
+    done < <(
+        ( exec 3>&1 >/dev/null 2>&1 </dev/null; _wb_settings_read "${dir}" )
+        echo _wb_settings_end
+    )
+    eval "${assignments}"
+}
+
 # ── dispatch ───────────────────────────────────────────────────────────────
 _wb_cmd="${1:-}"
 [[ $# -gt 0 ]] && shift
@@ -4950,6 +5011,22 @@ if [[ -n "${_wb_cmd}" && "${_wb_cmd}" != "help" && "${_wb_cmd}" != "-h" && "${_w
         -h|--help) _wb_cmd_help "${_wb_cmd}"; exit 0 ;;
     esac
 fi
+
+# Commands a person runs. Left out: help, completion (every Tab press) and
+# 'settings' (which opens these files). 'sync run-if-due' is left out too,
+# with any 'wb apply' it starts: the background timer doesn't run the user's
+# shell code.
+case "${_wb_cmd}" in
+    install|apply|add|remove|revert|uninstall|track|dev|load|scheduler|services|update|status|functions|tools|module|files|version)
+        _wb_settings_import ;;
+    sync)
+        if [[ "${1:-}" == "run-if-due" ]]; then
+            export _WB_SKIP_SETTINGS="true"
+        else
+            _wb_settings_import
+        fi
+        ;;
+esac
 
 case "${_wb_cmd}" in
     install)    _wb_cmd_install "$@" ;;
