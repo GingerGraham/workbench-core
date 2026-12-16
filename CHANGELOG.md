@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.38.1] - 2026-12-16
+
 ### Changed
 
 - **Test checks no longer fail at random on slow runners.** About 180 checks
