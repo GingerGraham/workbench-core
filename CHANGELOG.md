@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.38.2] - 2026-12-16
+
 ### Fixed
 
 - **A module's "add to core" CI check could report a module as broken when
