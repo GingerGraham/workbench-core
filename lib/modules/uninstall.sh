@@ -78,9 +78,10 @@ _wb_uninstall_kept_modules() {
     # Read the whole list first, so every child process has exited before
     # anything is written, then write once. Printing one name per pass while
     # `workbench_list_all_modules` was still running as a process substitution
-    # let its exit (SIGCHLD) land mid-write; bash 3.2 on macOS does not
-    # restart an interrupted write and printed "printf: write error:
-    # Interrupted system call", which `wb uninstall` reports as an error.
+    # let its exit (SIGCHLD) land mid-write. macOS CI (bash 3.2.57) once
+    # printed "printf: write error: Interrupted system call", which
+    # `wb uninstall` reports as an error. That this is the cause was not
+    # reproduced, so this is a hardening, not a proven fix (D159).
     all_names="$(workbench_list_all_modules)"
     while IFS= read -r name; do
         if [[ -n "${name}" && "${name}" != "core" ]]; then
