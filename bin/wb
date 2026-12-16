@@ -4943,8 +4943,8 @@ _wb_cmd_help() {
 # reach a shell function. This file is a separate process, and so are the
 # installers it runs, so it reads the same files itself.
 
-# _wb_settings_read <dir> — for a command substitution only, never the wb
-# process itself: it sources user-written files. Reads module overrides and
+# _wb_settings_read <dir> — for a subshell only, never the wb process
+# itself: it sources user-written files. Reads module overrides and
 # then settings.sh, the loader's order, and writes an 'export NAME=value'
 # line to fd 3 for each WORKBENCH_* variable they set. A variable already in
 # wb's environment is never written, so 'WORKBENCH_X=y wb ...' still wins.
@@ -4977,12 +4977,24 @@ _wb_settings_read() {
 # _wb_settings_import — exports those settings to wb, and so to every
 # installer and hook it runs. Whatever the files print is discarded and
 # they get no input, so nothing in them can prompt or add to wb's output.
+#
+# Reads up to an end marker, not to end of file: a background job started by
+# one of those files can keep a copy of the pipe open for as long as it runs.
+# 'exec' rather than redirections on a command, so the subshell saves no copy
+# of wb's own output for such a job to hold either.
+# The inner parentheses keep 'exit' in those files from skipping the marker.
 _wb_settings_import() {
-    local dir assignments
+    local dir line assignments=""
     [[ "${_WB_SKIP_SETTINGS:-}" == "true" ]] && return 0
     dir="$(_wb_settings_local_dir)"
     [[ -f "${dir}/settings.sh" || -d "${dir}/overrides" ]] || return 0
-    assignments="$(_wb_settings_read "${dir}" 3>&1 >/dev/null 2>&1 </dev/null)"
+    while IFS= read -r line; do
+        [[ "${line}" == "_wb_settings_end" ]] && break
+        assignments="${assignments}${line}"$'\n'
+    done < <(
+        ( exec 3>&1 >/dev/null 2>&1 </dev/null; _wb_settings_read "${dir}" )
+        echo _wb_settings_end
+    )
     eval "${assignments}"
 }
 

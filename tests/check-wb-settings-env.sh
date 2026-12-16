@@ -168,13 +168,19 @@ run_probe
 [[ "${RC}" -eq 0 ]] && has "aur=<true>" \
     && ok "shell options set in settings.sh don't break the read" || fail "options (rc ${RC}): ${OUT}"
 
-settings $'sleep 30 &\nprintf %s "$!" > "${HOME}/sleeper"\nWORKBENCH_ALLOW_AUR=true'
-start=${SECONDS}
-run_probe
-took=$((SECONDS - start))
-[[ -f "${HOME}/sleeper" ]] && kill "$(cat "${HOME}/sleeper")" 2>/dev/null
-[[ "${took}" -lt 20 ]] && has "aur=<true>" \
-    && ok "a background job in settings.sh doesn't hold wb up" || fail "background job (${took}s): ${OUT}"
+# A job's copy of an open pipe must not matter. The second form is a forked
+# shell rather than a new program, so it keeps every descriptor it was given.
+for job in 'sleep 30' '{ sleep 30; :; }'; do
+    settings "${job} &"$'\nprintf %s "$!" > "${HOME}/sleeper"\nWORKBENCH_ALLOW_AUR=true'
+    start=${SECONDS}
+    run_probe
+    took=$((SECONDS - start))
+    [[ -f "${HOME}/sleeper" ]] && kill "$(cat "${HOME}/sleeper")" 2>/dev/null
+    rm -f "${HOME}/sleeper"
+    [[ "${took}" -lt 20 ]] && has "aur=<true>" \
+        && ok "a background '${job}' in settings.sh doesn't hold wb up" \
+        || fail "background '${job}' (${took}s): ${OUT}"
+done
 
 # ── commands that don't read them ────────────────────────────────────────
 # shellcheck disable=SC2016  # expanded when wb reads the file
