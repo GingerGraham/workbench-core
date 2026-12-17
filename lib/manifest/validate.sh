@@ -299,6 +299,10 @@ if [[ "${_deploy_count}" -gt 0 ]]; then
         _mode=$(yq eval ".deploy[${_i}].mode" "${MANIFEST}")
         _label="deploy[${_i}] (src: ${_src})"
 
+        if [[ "$(yq eval ".deploy[${_i}].preference | type" "${MANIFEST}")" != "!!null" ]]; then
+            err "${_label}: preference applies to layers[] only (docs/decisions-log.md D174)."
+        fi
+
         if [[ -z "${_src}" || "${_src}" == "null" ]]; then
             err "${_label}: src is required (contracts/manifest-spec.md §Field reference)."
         elif ! _is_safe_relative_path "${_src}"; then
@@ -417,6 +421,8 @@ _check_layer_path() {
 
 _layers_count=$(yq eval '.layers // [] | length' "${MANIFEST}")
 _layers_seen=" "
+_layers_pref_count=0
+_layers_errors_before="${ERRORS}"
 _li=0
 while [[ "${_li}" -lt "${_layers_count}" ]]; do
     _ltool=$(yq eval ".layers[${_li}].tool" "${MANIFEST}")
@@ -459,11 +465,76 @@ while [[ "${_li}" -lt "${_layers_count}" ]]; do
         fi
     fi
 
+    # preference / summary (docs/decisions-log.md D174)
+    _lpref_type=$(yq eval ".layers[${_li}].preference | type" "${MANIFEST}")
+    _lpref="false"
+    if [[ "${_lpref_type}" == "!!bool" ]]; then
+        _lpref=$(yq eval ".layers[${_li}].preference" "${MANIFEST}")
+    elif [[ "${_lpref_type}" != "!!null" ]]; then
+        err "${_llabel}: preference must be true or false — found ${_lpref_type}."
+    fi
+    _lsum_type=$(yq eval ".layers[${_li}].summary | type" "${MANIFEST}")
+    if [[ "${_lpref}" == "true" ]]; then
+        _layers_pref_count=$((_layers_pref_count + 1))
+        if [[ "${_lpos}" != "under" ]]; then
+            err "${_llabel}: preference: true only goes with position under — an over layer records the user's own choices, not workbench's."
+        fi
+        if [[ "${_lsum_type}" != "!!seq" ]]; then
+            err "${_llabel}: preference: true needs a summary — a list of what these defaults change, one short line each (contracts/manifest-spec.md §layers)."
+        elif [[ "$(yq eval ".layers[${_li}].summary | style" "${MANIFEST}")" == "flow" ]]; then
+            err "${_llabel}: summary must use block form, one '- line' per item — core's parser reads only that form."
+        else
+            _lsum_n=$(yq eval ".layers[${_li}].summary | length" "${MANIFEST}")
+            if [[ "${_lsum_n}" -lt 1 || "${_lsum_n}" -gt 12 ]]; then
+                err "${_llabel}: summary needs 1 to 12 lines — found ${_lsum_n}."
+            fi
+            _ls=0
+            while [[ "${_ls}" -lt "${_lsum_n}" ]]; do
+                _lsline_type=$(yq eval ".layers[${_li}].summary[${_ls}] | type" "${MANIFEST}")
+                _lsline=$(yq eval ".layers[${_li}].summary[${_ls}]" "${MANIFEST}")
+                if [[ "${_lsline_type}" != "!!str" || -z "${_lsline}" ]]; then
+                    err "${_llabel}: summary[${_ls}] must be a non-empty string."
+                elif [[ "${#_lsline}" -gt 80 || "${_lsline}" == *'|'* || "${_lsline}" == *' #'* || "${_lsline}" == *$'\n'* ]]; then
+                    err "${_llabel}: summary[${_ls}] must be one line of at most 80 characters, without '|' or ' #'."
+                fi
+                _ls=$((_ls + 1))
+            done
+        fi
+    elif [[ "${_lsum_type}" != "!!null" ]]; then
+        err "${_llabel}: summary only goes with preference: true."
+    fi
+
     _li=$((_li + 1))
 done
 
 if [[ "${_layers_count}" -gt 0 ]]; then
     info "layers: ${_layers_count} entr$([[ "${_layers_count}" -eq 1 ]] && echo y || echo ies) — needs workbench-core with Core API 1.6 or later; declare core_api: \">=1.6 <2.0\"."
+fi
+if [[ "${_layers_pref_count}" -gt 0 ]]; then
+    info "layers: ${_layers_pref_count} preference entr$([[ "${_layers_pref_count}" -eq 1 ]] && echo y || echo ies) — needs workbench-core with Core API 1.18 or later; declare core_api: \">=1.18 <2.0\"."
+    _lp_parse_sh="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)/parse.sh"
+    # shellcheck disable=SC1090  # path computed from this script's own location
+    if [[ "${ERRORS}" -ne "${_layers_errors_before}" ]]; then
+        :   # already failing; a comparison on top would only repeat it
+    elif [[ -f "${_lp_parse_sh}" ]] && ( source "${_lp_parse_sh}" >/dev/null 2>&1 && declare -F workbench_manifest_layer_summary >/dev/null 2>&1 ); then
+        _lp_yq="$(yq eval '.layers[] | select(.preference == true) | .tool + "|" + (.position // "") + "|" + (.summary | join("|"))' "${MANIFEST}")"
+        # shellcheck disable=SC1090  # same computed path
+        _lp_rt="$( source "${_lp_parse_sh}" >/dev/null 2>&1
+            while IFS='|' read -r _t _p; do
+                printf '%s|%s|' "${_t}" "${_p}"
+                workbench_manifest_layer_summary "${MANIFEST}" "${_t}" "${_p:-under}" \
+                    | awk 'BEGIN { ORS = "" } { printf "%s%s", (NR > 1 ? "|" : ""), $0 }'
+                printf '\n'
+            done < <(workbench_manifest_layer_preferences "${MANIFEST}") )"
+        # $(...) drops the final newline of each view, so compare as they are.
+        if [[ "${_lp_yq}" != "${_lp_rt}" ]]; then
+            err "layers: workbench reads different preference summaries than the YAML says. YAML:"$'\n'"${_lp_yq}"$'\n'"workbench:"$'\n'"${_lp_rt}"$'\n'"(Keep each summary line on its own '- ' line under summary:, with no trailing comment.)"
+        fi
+        unset _lp_yq _lp_rt
+    else
+        warn "lib/manifest/parse.sh isn't beside this script, so the preference summaries weren't compared with the reader the engine uses."
+    fi
+    unset _lp_parse_sh
 fi
 
 # ── core_api / sync.enabled (new, additive) ─────────────────────────────────

@@ -1147,14 +1147,21 @@ workbench_files_before_swap() {
 # One line per target waiting on the user: <dest>|held or <dest>|moved
 # (a copy the user edited, whose default has since changed), or
 # <target>#<position>|linked (a layer whose target is a symlink the user
-# manages, waiting on 'wb files resolve ... use|keep' — D82).
+# manages, waiting on 'wb files resolve ... use|keep' — D82), or
+# <target>#<position>|undecided (a preference layer where the user has no
+# config of their own — D174), or <target>#<position>|review (a preference
+# block core added without asking, before D174).
 workbench_files_pending() {
-    local module="$1" base src dest kind lifecycle yield mode source plan
+    local module="$1" base src dest kind lifecycle yield mode source plan line
     workbench_files_ledger_rows "${module}" | awk -F'|' '$3 == "held" { print $1 "|held" }'
     while IFS='|' read -r base src dest kind lifecycle yield mode source; do
         if [[ "${mode}" == "layer" ]]; then
-            [[ "$(workbench_layers_state "${module}" "${base}|${src}|${dest}|${kind}|${lifecycle}|${yield}|${mode}|${source}")" == "linked" ]] \
-                && printf '%s|linked\n' "${dest}"
+            line="${base}|${src}|${dest}|${kind}|${lifecycle}|${yield}|${mode}|${source}"
+            case "$(workbench_layers_state "${module}" "${line}")" in
+                linked)    printf '%s|linked\n' "${dest}" ;;
+                undecided) printf '%s|undecided\n' "${dest}" ;;
+                active)    workbench_layers_awaits_review "${module}" "${line}" && printf '%s|review\n' "${dest}" ;;
+            esac
             continue
         fi
         [[ "${mode}" == "copy" ]] || continue
@@ -1299,8 +1306,13 @@ _wb_files_resolve_impl() {
     esac
     _wb_files_target_fields "${line}"
     if [[ "${WB_T_MODE}" == "layer" ]]; then
-        # A layer has one thing to decide: a symlinked target (D82).
-        [[ "$(workbench_layers_state "${module}" "${line}")" == "linked" ]] || return 3
+        # A layer decides: a symlinked target (D82); a preference layer where
+        # the user has no config, or one core added without asking (D174).
+        case "$(workbench_layers_state "${module}" "${line}")" in
+            linked|undecided) ;;
+            active) workbench_layers_awaits_review "${module}" "${line}" || return 3 ;;
+            *) return 3 ;;
+        esac
         [[ "${choice}" == "manage" ]] && { log_error "workbench_files_resolve: 'manage' isn't a choice for a layer — keep or use"; return 2; }
         workbench_layers_resolve "${module}" "${line}" "${choice}"
         return $?
@@ -1551,6 +1563,20 @@ _wb_files_line_count() {
     fi
 }
 
+# _wb_files_plan_is_stock <module> <layer-ids, comma-joined>
+# True when every layer at a target holding nothing of the user's is a
+# preference layer with no policy row (D174): the user runs the tool's
+# own defaults, and install asks before adding workbench's.
+_wb_files_plan_is_stock() {
+    local module="$1" id
+    while IFS= read -r id; do
+        [[ -z "${id}" ]] && continue
+        [[ -z "$(workbench_files_policy_get "${module}" "${id}")" ]] || return 1
+        workbench_layers_is_preference "${module}" "${id}" || return 1
+    done < <(printf '%s\n' "$2" | tr ',' '\n')
+    return 0
+}
+
 # workbench_files_install_plan <module>...
 # What adding these modules would do to files the user may already have,
 # read-only. One line per target file:
@@ -1562,11 +1588,14 @@ _wb_files_line_count() {
 #              ours     already core's
 #              existing the user has their own config there
 #              linked   a symlink the user manages
+#              stock    nothing there, and every layer for it is a
+#                       preference layer with no choice recorded — asked
+#                       (D174)
 # Layers with a 'skip' policy (wb add --skip-layer) and anything already
 # settled (removed, restored, the user's) aren't listed; neither is
 # overrides_src, which is the user's by design.
 workbench_files_install_plan() {
-    local m line layers base dest kind mode real cond display policy target
+    local m line layers base dest kind mode real cond display policy target ids
     for m in "$@"; do
         [[ -d "$(workbench_module_current_dir "${m}")" ]] || continue
         layers=""
@@ -1615,18 +1644,18 @@ workbench_files_install_plan() {
         while IFS='|' read -r target base; do
             [[ -z "${target}" ]] && continue
             real="$(_wb_expand_dest "${target}")"
+            ids="$(printf '%s' "${layers}" | awk -F'|' -v t="${target}" '$1 == t { printf "%s%s", (n++ ? "," : ""), $2 }')"
             if [[ -L "${real}" ]]; then
                 cond="linked"
             elif [[ ! -e "${real}" ]] || ! grep -q '[^[:space:]]' "${real}" 2>/dev/null; then
                 cond="new"
+                _wb_files_plan_is_stock "${m}" "${ids}" && cond="stock"
             elif _wb_layers_has_user_lines "${real}" "$(_wb_layers_comment_class "${base%%:*}")"; then
                 cond="existing"
             else
                 cond="ours"
             fi
-            printf '%s|%s|%s|layer|%s|%s\n' "${m}" \
-                "$(printf '%s' "${layers}" | awk -F'|' -v t="${target}" '$1 == t { printf "%s%s", (n++ ? "," : ""), $2 }')" \
-                "${target}" "${cond}" "$(_wb_files_line_count "${real}")"
+            printf '%s|%s|%s|layer|%s|%s\n' "${m}" "${ids}" "${target}" "${cond}" "$(_wb_files_line_count "${real}")"
         done < <(printf '%s' "${layers}" | awk -F'|' '!seen[$1]++')
     done
 }

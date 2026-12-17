@@ -288,6 +288,64 @@ else
     fail "a commented core_api range was not satisfied by 1.14: [${range}]"
 fi
 
+# ── preference: / summary: on layers[] (docs/decisions-log.md D174) ─────────
+PREFDIR="$(mktemp -d)"
+cat > "${PREFDIR}/workbench.yml" <<'EOF'
+version: 2
+layers:
+  - tool: gitconfig
+    src: files/gitconfig
+  - tool: tmux.conf
+    src: files/tmux.conf
+    preference: true
+    summary:
+      - mouse on   # not part of the line
+      - "10000 lines of scrollback"
+    position: under
+  - tool: vimrc
+    preference: true
+    summary:
+      - line numbers, absolute and relative
+      - 'lines wrap at 100 characters: as you type'
+    src: files/vimrc
+  - tool: ssh_config
+    src: files/ssh
+    preference: false
+register:
+  shell: []
+EOF
+pref_out="$(workbench_manifest_layer_preferences "${PREFDIR}/workbench.yml")"
+# shellcheck disable=SC2015
+[[ "${pref_out}" == "tmux.conf|under
+vimrc|" ]] \
+    && ok "workbench_manifest_layer_preferences lists only the preference: true layers, as tool|position" \
+    || fail "workbench_manifest_layer_preferences: got '${pref_out}'"
+sum_tmux="$(workbench_manifest_layer_summary "${PREFDIR}/workbench.yml" tmux.conf under)"
+# shellcheck disable=SC2015
+[[ "${sum_tmux}" == 'mouse on
+10000 lines of scrollback' ]] \
+    && ok "workbench_manifest_layer_summary: lines in order, comments and quotes stripped, and 'position:' after the list still read" \
+    || fail "workbench_manifest_layer_summary tmux.conf: got '${sum_tmux}'"
+sum_vim="$(workbench_manifest_layer_summary "${PREFDIR}/workbench.yml" vimrc)"
+# shellcheck disable=SC2015
+[[ "${sum_vim}" == "line numbers, absolute and relative
+lines wrap at 100 characters: as you type" ]] \
+    && ok "workbench_manifest_layer_summary: position defaults to under; a summary followed by src: ends there" \
+    || fail "workbench_manifest_layer_summary vimrc: got '${sum_vim}'"
+# shellcheck disable=SC2015
+[[ -z "$(workbench_manifest_layer_summary "${PREFDIR}/workbench.yml" gitconfig)" && -z "$(workbench_manifest_layer_summary "${PREFDIR}/workbench.yml" vimrc over)" ]] \
+    && ok "workbench_manifest_layer_summary: nothing for a layer with no summary, or at another position" \
+    || fail "workbench_manifest_layer_summary returned lines for an unmarked layer"
+layer_out="$(workbench_manifest_layer_entries "${PREFDIR}/workbench.yml")"
+# shellcheck disable=SC2015
+[[ "${layer_out}" == "gitconfig|files/gitconfig||
+tmux.conf|files/tmux.conf|under|
+vimrc|files/vimrc||
+ssh_config|files/ssh||" ]] \
+    && ok "workbench_manifest_layer_entries is unchanged by preference: and summary:" \
+    || fail "workbench_manifest_layer_entries changed: got '${layer_out}'"
+rm -rf "${PREFDIR}"
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

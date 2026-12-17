@@ -93,6 +93,14 @@ once core's own `core`-tier registration is sourced:
   terminals. Returns 0 with the value, 1 on `q`, end of input or no rows, 2
   for a bad option, and 3, printing nothing, when there is no terminal. **New
   in `CORE_API_VERSION` 1.17** (docs/decisions-log.md D169).
+- `workbench_layers_is_preference <module> <layer-id>` and
+  `workbench_layers_summary <module> <layer-id>` — whether the module's
+  current manifest marks a layer `preference: true`, and the lines of its
+  `summary:`. A preference layer is added where the user has no config of
+  their own only once they have said yes (`wb files resolve`, the install
+  question, a flag). **New in `CORE_API_VERSION` 1.18**: `preference:` and
+  `summary:` on `layers[]`; `workbench_layers_is_preference`,
+  `workbench_layers_summary` (docs/decisions-log.md D174).
 - `workbench_complete <provider> <command>...` — tab completion for a
   module's commands, in bash and zsh, from one provider function written in
   plain shell. Core calls `<provider> <index> <word0> <word1> ...`: `<word0>`
@@ -246,7 +254,9 @@ the alias is never defined. Modules that call `workbench_port_in_use` or
 `workbench_table` declare `core_api: ">=1.16 <2.0"`, and guard the call
 with `command -v`, falling back to `column -t`. Modules that call
 `workbench_pick` declare `core_api: ">=1.17 <2.0"`, and guard the call with
-`command -v`, falling back to a prompt of their own.
+`command -v`, falling back to a prompt of their own. Modules that
+mark a layer `preference: true` declare `core_api: ">=1.18 <2.0"`: an older
+core ignores the key and adds the layer without asking.
 
 ## Install-helper functions (`lib/core/installers-common.sh`)
 

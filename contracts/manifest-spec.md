@@ -430,6 +430,9 @@ layers:
     src: files/gitconfig         # required: a file in this module
     position: under              # optional: under (default) | over
     adopt: [files/legacy/x]      # optional: legacy content core removes on first apply
+    preference: true             # optional: taste, not baseline — core asks first (below)
+    summary:                     # required with preference: true
+      - mouse on
 ```
 
 | Field | Rules |
@@ -438,6 +441,12 @@ layers:
 | `src` | Safe relative path; must exist in the repo as a regular file, not a symlink (D75). |
 | `position` | `under` (default) — the user's content wins. `over` — the block's content wins; only for content that records the user's *own* choices made through module functions (workbench-git's per-project identities), never module opinions. |
 | `adopt` | Flow-form list of files, each a safe relative path to a regular file. Lines an older version of the module wrote into the user's file from a hook; core removes them on the layer's first apply, after backing the whole target up. |
+| `preference` | `true` or `false` (default). Marks defaults that are a matter of taste: someone content with the tool's stock behaviour would be surprised by them (editor and terminal-multiplexer settings). `under` only. **New in Core API 1.18** (D174). |
+| `summary` | Block-form list of 1 to 12 lines, each at most 80 characters, without `\|` or ` #`: what the defaults change, for a person deciding whether they want them. Required with `preference: true`, not allowed without it. |
+
+### `preference`
+
+Where the user has nothing of their own at the target — no file, or one holding only workbench blocks — a missing file means the tool's own defaults, which may be what they want. Core adds a `preference: true` layer there only after they say yes: the install question (one question for every such layer, with its summary), `--use-files`, or `wb files resolve <module> <layer> use`. `keep` or `--keep-files` records policy `skip`. With no answer (no terminal, the timer, a later release adding the layer) nothing is written, and the layer waits in `files.pending` as `undecided`. Where the user has a file of their own the layer behaves as before: layered underneath, and D84's question applies. A layer marked `preference` in a file core created without asking, before this existed, is listed once as `review`. `deploy` entries don't take `preference`; `lib/manifest/validate.sh` rejects it. Baseline layers — those whose defaults are why the module is installed, such as git and ssh hardening — stay unmarked. Modules using `preference` declare `core_api: ">=1.18 <2.0"`.
 
 At most one entry per (`tool`, `position`). Valid in `version: 1` and `version: 2` manifests alike (D46); older cores ignore the key. Modules using it declare `core_api: ">=1.6 <2.0"`.
 

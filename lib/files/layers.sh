@@ -260,6 +260,26 @@ workbench_layers_adopt_paths() {
     done < <(workbench_manifest_layer_entries "${manifest}")
 }
 
+# workbench_layers_is_preference <module> <layer-id>
+# True when the current manifest marks this layer preference: true
+# (docs/decisions-log.md D174).
+workbench_layers_is_preference() {
+    local module="$1" id="$2" manifest tool position
+    manifest="$(workbench_resolve_manifest_path "$(workbench_module_current_dir "${module}")")" || return 1
+    while IFS='|' read -r tool position; do
+        [[ "$(workbench_layers_id "${tool}" "${position:-under}")" == "${id}" ]] && return 0
+    done < <(workbench_manifest_layer_preferences "${manifest}")
+    return 1
+}
+
+# workbench_layers_summary <module> <layer-id> — its summary: lines.
+workbench_layers_summary() {
+    local module="$1" id="$2" manifest
+    manifest="$(workbench_resolve_manifest_path "$(workbench_module_current_dir "${module}")")" || return 0
+    workbench_manifest_layer_summary "${manifest}" "${id%%:*}" \
+        "$([[ "${id}" == *:over ]] && echo over || echo under)"
+}
+
 # ── Path safety ─────────────────────────────────────────────────────────────
 
 # _wb_layers_resolve <real>
@@ -673,6 +693,17 @@ workbench_layers_apply() {
         [[ "${mode}" == "settle" ]] || log_info "  ${WB_L_TARGET} is a symlink you manage — not adding ${module}'s ${WB_L_ID} layer until you choose: 'wb files resolve ${module} ${WB_L_ID} use|keep'"
         return 0
     fi
+    # 2b. a preference layer where the user has no config of their own —
+    #     only with consent (docs/decisions-log.md D174). Nothing there
+    #     means the tool's stock behaviour, which may be what they want.
+    #     The install question, a flag or 'wb files resolve' records the
+    #     answer: policy managed adds the block, skip leaves it out.
+    if [[ -z "${state}" && "${policy}" != "managed" ]] \
+        && workbench_layers_is_preference "${module}" "${WB_L_ID}" \
+        && ! workbench_layers_target_is_users "${line}"; then
+        [[ "${mode}" == "settle" ]] || log_info "  ${WB_L_TARGET}: no ${WB_L_TOOL} config of yours there — not adding ${module}'s ${WB_L_ID} defaults until you choose: 'wb files resolve ${module} ${WB_L_ID} use|keep'"
+        return 0
+    fi
     # 3. frozen states
     case "${state}" in
         removed|user|restored) return 0 ;;
@@ -794,7 +825,7 @@ workbench_layers_settle() {
 # ── State, for status, pending and install ──────────────────────────────────
 
 # workbench_layers_state <module> <target-line>
-# Prints: not applied | active | skipped | linked | yours (edited) |
+# Prints: not applied | active | skipped | linked | undecided | yours (edited) |
 # removed by you | restored
 workbench_layers_state() {
     local module="$1" line="$2" state
@@ -812,6 +843,10 @@ workbench_layers_state() {
         *)
             if [[ -L "${WB_L_REAL}" && "$(workbench_files_policy_get "${module}" "${WB_L_ID}")" != "managed" ]]; then
                 printf 'linked\n'
+            elif [[ "$(workbench_files_policy_get "${module}" "${WB_L_ID}")" != "managed" ]] \
+                && workbench_layers_is_preference "${module}" "${WB_L_ID}" \
+                && ! workbench_layers_target_is_users "${line}"; then
+                printf 'undecided\n'
             else
                 printf 'not applied\n'
             fi ;;
@@ -826,6 +861,22 @@ workbench_layers_target_is_users() {
     [[ -L "${WB_L_REAL}" ]] && return 0
     [[ -f "${WB_L_REAL}" ]] || return 1
     _wb_layers_has_user_lines "${WB_L_REAL}" "$(_wb_layers_comment_class "${WB_L_TOOL}")"
+}
+
+# workbench_layers_awaits_review <module> <target-line>
+# True for a preference block core added without asking: a file core
+# created (+created), holding nothing but workbench blocks, with no policy
+# row for the layer — hosts installed before D174. Any answer records a
+# policy row (or restores), which ends it.
+workbench_layers_awaits_review() {
+    local module="$1" line="$2" row
+    _wb_layers_fields "${line}"
+    [[ -z "$(workbench_files_policy_get "${module}" "${WB_L_ID}")" ]] || return 1
+    row="$(workbench_files_ledger_get "${module}" "${WB_L_KEY}")"
+    [[ "$(printf '%s\n' "${row}" | awk -F'|' '{ print $3 }')" == "active" ]] || return 1
+    [[ "$(printf '%s\n' "${row}" | awk -F'|' '{ print $5 }')" == "+created" ]] || return 1
+    workbench_layers_is_preference "${module}" "${WB_L_ID}" || return 1
+    ! workbench_layers_target_is_users "${line}"
 }
 
 # ── Carry-over on use (docs/decisions-log.md D84) ──────────────────────────
@@ -1016,8 +1067,11 @@ _wb_layers_sha_stdin() {
 }
 
 # workbench_layers_resolve <module> <target-line> keep|use
-# Settles a symlinked target: use = write through the link (policy
-# managed), keep = leave it alone (policy skip). 3 when nothing is waiting.
+# Settles a layer that is waiting on the user (a symlinked target, D82; a
+# preference layer with no config of theirs, or a preference block core
+# added without asking, D174): use = write it (policy managed; through the
+# link for a symlink), keep = leave it alone (policy skip; a block added
+# without asking is taken out). 3 when nothing is waiting.
 workbench_layers_resolve() {
     local module="$1" line="$2" choice="$3"
     _wb_layers_fields "${line}"
@@ -1027,9 +1081,17 @@ workbench_layers_resolve() {
             workbench_layers_apply "${module}" "${WB_L_ID}" "${line}" || return 1
             ;;
         keep)
-            workbench_files_policy_set "${module}" "${WB_L_ID}" skip || return 1
-            workbench_layers_apply "${module}" "${WB_L_ID}" "${line}" || return 1
-            log_info "  ${WB_L_TARGET}: left alone — ${module}'s ${WB_L_ID} layer is skipped"
+            if [[ "$(workbench_files_ledger_field "${module}" "${WB_L_KEY}" 3)" == "active" ]]; then
+                # A preference block core added without asking (D174 review):
+                # out the way 'wb files restore' takes it — the file goes too
+                # when core created it and nothing else is in it. Ends skip.
+                workbench_layers_restore "${module}" "${WB_L_KEY}" || return 1
+                log_info "  ${WB_L_TARGET}: ${module}'s ${WB_L_ID} defaults removed — the tool's own defaults apply"
+            else
+                workbench_files_policy_set "${module}" "${WB_L_ID}" skip || return 1
+                workbench_layers_apply "${module}" "${WB_L_ID}" "${line}" || return 1
+                log_info "  ${WB_L_TARGET}: left alone — ${module}'s ${WB_L_ID} layer is skipped"
+            fi
             ;;
         *)
             log_error "workbench_layers_resolve: '${choice}' isn't a choice for a layer — keep or use"
@@ -1155,6 +1217,11 @@ workbench_layers_diff() {
     if [[ ! -s "${w}/found" ]]; then
         echo "$(_wb_files_display_path "${WB_L_TARGET}"): no ${module}/${WB_L_ID} block in it. Workbench's block would be:"
         sed 's/^/    /' "${w}/expected"
+        if [[ ! -e "${WB_L_REAL}" ]] && workbench_layers_is_preference "${module}" "${WB_L_ID}"; then
+            # Nothing there to compare with (D174): show what the block loads.
+            printf '\nThe file it loads (%s):\n\n' "${WB_L_SOURCE}"
+            cat "${WB_L_SOURCE}"
+        fi
     elif cmp -s "${w}/expected" "${w}/found"; then
         echo "$(_wb_files_display_path "${WB_L_TARGET}"): ${module}'s ${WB_L_ID} block is as workbench wrote it."
     else
