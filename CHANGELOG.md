@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Module CI's clean-shell check no longer fails on core's own reminder.**
+  A module with preference layers (Core API 1.18) leaves its files waiting
+  on you until you answer, and a new shell says so. The check read that
+  reminder as the module writing to stderr. It now ignores it, and still
+  fails on anything else.
+
 ## [2.40.0] - 2026-12-17
 
 ### Added
