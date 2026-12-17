@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.40.1] - 2026-12-17
+
 ### Fixed
 
 - **Module CI's clean-shell check no longer fails on core's own reminder.**
