@@ -92,10 +92,13 @@ _wb_ci_cnf_check() {
 }
 
 # _wb_ci_filtered_stderr <file>
-# Bash prints two job-control lines when -i has no terminal; nothing else
-# on stderr is acceptable.
+# Bash prints two job-control lines when -i has no terminal. Core's own
+# new-shell reminder that a file is waiting on the user ('wb files status')
+# is not the module's: a module with preference layers (D174) leaves some
+# waiting until someone answers, and CI never does. Nothing else on stderr
+# is acceptable.
 _wb_ci_filtered_stderr() {
-    grep -vE 'cannot set terminal process group|no job control in this shell' "$1"
+    grep -vE "cannot set terminal process group|no job control in this shell|workbench: [0-9]+ file\(s\) need your decision" "$1"
 }
 
 # _wb_ci_loader_path_check
