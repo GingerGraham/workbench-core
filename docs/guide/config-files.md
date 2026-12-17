@@ -5,6 +5,7 @@ Modules ship config: a tmux config, a vimrc, a whole neovim setup, git and ssh s
 ## What workbench promises
 
 - It never removes or replaces a file it didn't put there.
+- If you have no config for a tool and a module's defaults for it are a matter of taste (vim and tmux settings, say), it asks before creating one.
 - If you already have a file, it's left alone. That includes the other places a tool looks: an existing `~/.vim/vimrc` stops workbench creating `~/.vimrc`.
 - If you edit a file workbench created, it's yours from then on, and updates stop touching it.
 - If you delete a file workbench created, it isn't put back.
@@ -49,6 +50,21 @@ wb files restore git gitconfig         # remove the block, and put back what 'us
 ```
 
 If your config file is a symlink (managed with stow or chezmoi, for example), `wb files resolve` asks whether to write the block through the link or skip it.
+
+### When you have no config for the tool
+
+A missing file means the tool runs on its own defaults, which may be what you want. For git and ssh, a module's settings are the reason to install it, so the block goes in. For defaults that are a matter of taste, such as the vim and tmux settings in the shell module, workbench asks first and shows what they change (`wb module info shell` lists them any time). Answer yes and it creates the file with the block in it. Answer no and the tool keeps its own defaults.
+
+With no terminal to ask in, nothing is created. `wb files status` lists the file under "Waiting on you" as "no config of yours; defaults not added", and a new shell mentions it. Decide when you're ready:
+
+```sh
+wb files resolve shell vimrc use     # add the module's defaults
+wb files resolve shell vimrc keep    # keep the tool's own defaults
+```
+
+If workbench created such a file on an earlier version without asking, `wb files status` lists it as "defaults added without asking", and the next `wb update` in a terminal asks once. `use` keeps it as it is. `keep` removes the block, and the file too when nothing else is in it. `wb files resolve shell all use --yes` answers for every file of the module at once.
+
+`wb files policy shell vimrc default` makes a skipped one undecided again.
 
 ## Using a module's version instead of yours
 

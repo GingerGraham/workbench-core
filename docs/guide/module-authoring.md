@@ -238,6 +238,35 @@ Rules:
 
 Users see and control layers with `wb files status`, `wb files diff`, `wb files use`, `wb files restore`, and `wb add <module> --skip-layer <id>`. See [Your config files](config-files.md).
 
+### Preference or baseline?
+
+A user with no config for a tool isn't necessarily asking for yours: for many people a missing file means the tool's own defaults suit them. So for defaults that are a matter of taste, mark the layer `preference: true` and say what it changes. Core then asks before creating the file, and shows your summary.
+
+```yaml
+core_api: ">=1.18 <2.0"
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - line numbers, absolute and relative
+      - 4-space indents with spaces, and auto-indent
+      - mouse on
+```
+
+- **Mark it** when someone happy with the tool's stock behaviour would be surprised by your defaults: editor and terminal-multiplexer settings.
+- **Leave it unmarked** when your defaults are why someone installs the module: git and ssh hardening, for example.
+- **Write the summary for a person deciding whether they want it.** Say what behaviour changes ("mouse on", "lines wrap at 100 characters as you type"), not which settings do it. One to twelve lines, at most 80 characters each, in block form (one `- ` line per item), with no `|` and no ` #`. The validator checks that core reads exactly what the YAML says.
+- **Only `under` layers, and only layers.** A `deploy` entry can't be marked.
+- **Keep the same list in your docs.** Put these two lines in your README or one page under `docs/`, where you describe your defaults, and run `check-preference-docs.sh --write` from workbench-core's `.github/scripts/module-ci/`. Module CI fails if the page and the manifest differ.
+
+```
+<!-- workbench:preferences:start -->
+<!-- workbench:preferences:end -->
+```
+
+Where the user already has a config file, nothing changes: your layer goes underneath it, as above.
+
 ## Declaring installers (`wb tools`)
 
 List the files that hold your installers in `register.installers[]`. `src` is a path relative to your repository root, checked the same way as `register.shell[].src`.

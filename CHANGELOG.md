@@ -4,6 +4,22 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Workbench asks before adding taste defaults where you have no config
+  (Core API 1.18).** A module can mark a layer `preference: true` and list
+  what it changes in `summary:`. With no file of your own for that tool,
+  the install question now shows the summary and asks, instead of creating
+  the file: Enter keeps the tool's own defaults, and `--use-files --yes`
+  still installs everything without asking. With no terminal to ask in,
+  nothing is created and `wb files status` lists the layer as waiting;
+  `wb files resolve <module> <layer> use|keep` decides. A file workbench
+  created without asking on an earlier version is listed once as "defaults
+  added without asking"; `use` keeps it, `keep` removes the block and the
+  file. `wb module info` lists what a module's preference layers change.
+  Module CI gains `check-preference-docs.sh`, which keeps a module's docs in
+  step with its summaries. Baseline layers (git and ssh) are unchanged.
+
 ## [2.39.1] - 2026-12-16
 
 ### Fixed
