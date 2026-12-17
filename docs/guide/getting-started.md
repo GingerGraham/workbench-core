@@ -52,21 +52,20 @@ bash bootstrap.sh --bundle workstation
 
 ### If you already have config files
 
-On a new machine there's nothing to ask about, so nothing is asked.
+On a new machine, a module's baseline settings (git and ssh hardening, say) go in without a question. Settings that are a matter of taste, such as vim and tmux defaults, are different: with no config of your own, vim and tmux run on their own defaults, and workbench asks before changing that. The installer lists what each module's defaults would change, in one question, and you answer with the same keys as below. Keeping yours (`k`, the default) leaves those tools on their own defaults.
 
 On a machine where you already have config that a module would touch, such as `~/.gitconfig` or a tmux config, the installer lists those files and asks what to do:
-
 | Answer | What happens |
 |---|---|
-| `k` | Keep yours. This is the default. |
-| `u` | Use workbench's. Yours are backed up first, and your git identity and ssh hosts are carried over. |
+| `k` | Keep yours. This is the default. Tools you have no config for keep their own defaults. |
+| `u` | Use workbench's. Yours are backed up first, and your git identity and ssh hosts are carried over. Tools you have no config for get workbench's defaults. |
 | `c` | Choose for each file: keep, use, or skip. |
 | `d` | Show the differences, then ask again. |
 | `q` | Quit. Nothing is changed, and the next `wb update` asks again. |
 
 Keeping yours doesn't mean missing out. For git, ssh, tmux and vim, workbench adds one small marked block to your file, and anything you set yourself still wins. [Your config files](config-files.md) explains how that works and how to change your mind later.
 
-To answer in advance, add `--keep-files`, or `--use-files --yes`, after `--bundle <name>`. With no terminal (cloud-init, CI), the answer is always keep. A scripted install that may need to install missing tools also needs `--yes`, for example `--bundle workstation --keep-files --yes`.
+To answer in advance, add `--keep-files`, or `--use-files --yes`, after `--bundle <name>`. With no terminal (cloud-init, CI), the answer is always keep for files you have, and nothing is added for tools you have no config for: a new shell reminds you, and `wb files resolve` decides. A scripted install that may need to install missing tools also needs `--yes`, for example `--bundle workstation --keep-files --yes`.
 
 ### Behind a shared IP address
 

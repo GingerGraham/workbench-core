@@ -246,6 +246,58 @@ else
     fail "'wb help module' and 'wb module --help'/'-h' differ"
 fi
 
+# ── 10. preference layers (docs/decisions-log.md D174): info lists what they
+#    change; a module without them gets no such section. ───────────────────
+if grep -q "Asks before adding defaults" <<< "${INFO_PLAIN}"; then
+    fail "'wb module info' showed a preference section for a module with no preference layers"
+else
+    ok "'wb module info' shows no preference section for a module without preference layers"
+fi
+SRC_PREF="${WORK}/src-pref"
+BARE_PREF="${WORK}/pref.git"
+mkdir -p "${SRC_PREF}"
+git init -q --bare "${BARE_PREF}"
+git clone -q "${BARE_PREF}" "${SRC_PREF}" 2>/dev/null
+(
+    cd "${SRC_PREF}" || exit 1
+    git config user.email t@t.com
+    git config user.name Test
+    mkdir -p files
+    printf 'set number\n' > files/vimrc
+    printf 'set -g mouse on\n' > files/tmux.conf
+    cat > workbench.yml <<'EOF'
+version: 2
+core_api: ">=1.18 <2.0"
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - line numbers, absolute and relative
+      - mouse on
+  - tool: tmux.conf
+    src: files/tmux.conf
+    preference: true
+    summary:
+      - mouse on
+EOF
+    git add -A && git commit -q -m v1
+    git branch -M main
+    git push -q origin main
+    git tag v1.0.0 && git push -q origin v1.0.0
+)
+workbench_cmd_add pref-mod "${BARE_PREF}" --private >/tmp/wb-module-info-add-pref.log 2>&1
+INFO_PREF="$(_wb_cmd_module_info pref-mod 2>&1)"
+if grep -q "Asks before adding defaults (where you have no config):" <<< "${INFO_PREF}" \
+    && grep -qE '^  vimrc +line numbers, absolute and relative$' <<< "${INFO_PREF}" \
+    && grep -qE '^ +mouse on$' <<< "${INFO_PREF}" \
+    && grep -qE '^  tmux.conf +mouse on$' <<< "${INFO_PREF}"; then
+    ok "'wb module info' lists each preference layer's summary under 'Asks before adding defaults'"
+else
+    fail "'wb module info' did not list the preference summaries"
+    echo "${INFO_PREF}"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

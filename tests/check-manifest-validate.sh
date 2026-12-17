@@ -574,6 +574,142 @@ _d82_case block-adopt fail "adopt must use flow form" "layers: a block-style ado
       - files/legacy
 EOF
 
+# ── preference: / summary: on layers[] (docs/decisions-log.md D174) ─────────
+# _d174_case <name> <expect> <message-grep-or-empty> <description>
+# The manifest body (everything after 'core_api') comes from stdin.
+_d174_case() {
+    local expect="$2" pattern="$3" desc="$4" dir="${WORK}/d174-$1" log rc=0
+    mkdir -p "${dir}/files"
+    printf '[init]\n\tdefaultBranch = main\n' > "${dir}/files/gitconfig"
+    printf 'set number\n' > "${dir}/files/vimrc"
+    {
+        printf 'version: 2\ncore_api: ">=1.18 <2.0"\n'
+        cat
+    } > "${dir}/workbench.yml"
+    log="${dir}/validate.log"
+    "${VALIDATE}" "${dir}/workbench.yml" > "${log}" 2>&1 || rc=$?
+    if [[ "${expect}" == "pass" && "${rc}" -ne 0 ]]; then
+        fail "${desc} — rejected, expected valid:"; cat "${log}"; return
+    fi
+    if [[ "${expect}" == "fail" && "${rc}" -eq 0 ]]; then
+        fail "${desc} — accepted, expected an error"; return
+    fi
+    if [[ -n "${pattern}" ]] && ! grep -qF -- "${pattern}" "${log}"; then
+        fail "${desc} — expected message '${pattern}' missing:"; cat "${log}"; return
+    fi
+    ok "${desc}"
+}
+
+_d174_case ok pass "1 preference entry" "preference: a valid entry passes, and the reader comparison matches it" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - line numbers, absolute and relative
+      - "mouse on"
+      - 'lines wrap at 100 characters as you type'
+  - tool: gitconfig
+    src: files/gitconfig
+EOF
+
+_d174_case no-summary fail "preference: true needs a summary" "preference: preference without summary is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+EOF
+
+_d174_case summary-only fail "summary only goes with preference: true" "preference: summary without preference is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    summary:
+      - mouse on
+EOF
+
+_d174_case over fail "only goes with position under" "preference: preference on an over layer is an error" <<'EOF'
+layers:
+  - tool: gitconfig
+    src: files/gitconfig
+    position: over
+    preference: true
+    summary:
+      - your own choices
+EOF
+
+_d174_case not-bool fail "preference must be true or false" "preference: a non-bool preference is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: "yes please"
+    summary:
+      - mouse on
+EOF
+
+_d174_case flow fail "summary must use block form" "preference: a flow-form summary is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary: [mouse on, line numbers]
+EOF
+
+_d174_case too-long fail "at most 80 characters" "preference: an 81-character summary line is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+EOF
+
+_d174_case pipe fail "without '|' or ' #'" "preference: a summary line with '|' is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - "mouse | keyboard"
+EOF
+
+_d174_case hash fail "without '|' or ' #'" "preference: a summary line with ' #' is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - "mouse on #1"
+EOF
+
+_d174_case too-many fail "needs 1 to 12 lines" "preference: a 13-line summary is an error" <<'EOF'
+layers:
+  - tool: vimrc
+    src: files/vimrc
+    preference: true
+    summary:
+      - one
+      - two
+      - three
+      - four
+      - five
+      - six
+      - seven
+      - eight
+      - nine
+      - ten
+      - eleven
+      - twelve
+      - thirteen
+EOF
+
+_d174_case deploy fail "preference applies to layers[] only" "preference: preference on a deploy entry is an error" <<'EOF'
+deploy:
+  - src: files/vimrc
+    dest: ~/.config/pref-test/vimrc
+    preference: true
+EOF
+
 # ── The engine's reader and yq must agree on version and core_api (D135) ───
 # The engine reads these with grep/sed (lib/manifest/parse.sh); this script
 # reads them with yq. A value only yq can read passed here and was then

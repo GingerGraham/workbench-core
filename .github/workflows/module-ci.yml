@@ -102,6 +102,8 @@ jobs:
       # the module's manifest under whichever of the D46 candidate names
       # it's using, run from the module's checkout at the default path.
       - run: _core/lib/manifest/validate.sh
+      - name: Preference docs match the manifest
+        run: _core/.github/scripts/module-ci/check-preference-docs.sh
 
   structural-tests:
     name: structural tests (${{ matrix.os }})

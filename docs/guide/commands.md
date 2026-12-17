@@ -306,6 +306,7 @@ wb files status                      # every file, and anything waiting on you
 wb files status shell                # one module's files
 wb files diff shell tmux.conf        # your copy against the module's
 wb files resolve shell all           # decide about everything of shell's that's waiting
+wb files resolve shell vimrc use     # add a module's defaults where you have no config (or keep)
 wb files use shell tmux.conf         # use the module's version (yours is backed up)
 wb files use shell all               # every file the module ships
 wb files restore shell tmux.conf     # put back what you had before

@@ -275,6 +275,90 @@ workbench_manifest_layer_entries() {
     ' "${file}"
 }
 
+# workbench_manifest_layer_preferences <file>
+# One line per layers[] entry that declares preference: true
+# (docs/decisions-log.md D174):
+#   tool|position
+# position as written — empty if unset; the engine applies the default
+# (under).
+workbench_manifest_layer_preferences() {
+    local file="$1"
+    [[ -f "${file}" ]] || return 0
+    awk '
+        function clean(s) {
+            sub(/[[:space:]]+#.*$/, "", s)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            gsub(/^"|"$/, "", s)
+            gsub(/^'"'"'|'"'"'$/, "", s)
+            return s
+        }
+        function flush() {
+            if (have_item && pref == "true") print tool "|" position
+            have_item = 0; tool = ""; position = ""; pref = ""
+        }
+        /^layers:[[:space:]]*$/ { in_block = 1; next }
+        in_block && /^[A-Za-z]/ { flush(); in_block = 0 }
+        in_block && /^[[:space:]]+-[[:space:]]*tool:/ {
+            flush()
+            line = $0
+            sub(/^[[:space:]]+-[[:space:]]*tool:[[:space:]]*/, "", line)
+            tool = clean(line)
+            have_item = 1
+            next
+        }
+        in_block && have_item && /^[[:space:]]+position:/ {
+            line = $0; sub(/^[[:space:]]+position:[[:space:]]*/, "", line); position = clean(line); next
+        }
+        in_block && have_item && /^[[:space:]]+preference:/ {
+            line = $0; sub(/^[[:space:]]+preference:[[:space:]]*/, "", line); pref = clean(line); next
+        }
+        END { flush() }
+    ' "${file}"
+}
+
+# workbench_manifest_layer_summary <file> <tool> [<position>]
+# The summary: lines of one layers[] entry, one per line, in order.
+# Block-sequence form only (validate.sh enforces it):
+#     summary:
+#       - mouse on
+workbench_manifest_layer_summary() {
+    local file="$1" want_tool="$2" want_pos="${3:-under}"
+    [[ -f "${file}" ]] || return 0
+    awk -v wt="${want_tool}" -v wp="${want_pos}" '
+        function clean(s) {
+            sub(/[[:space:]]+#.*$/, "", s)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            gsub(/^"|"$/, "", s)
+            gsub(/^'"'"'|'"'"'$/, "", s)
+            return s
+        }
+        function flush() {
+            if (have_item && tool == wt && ((position == "") ? "under" : position) == wp) printf "%s", buf
+            have_item = 0; tool = ""; position = ""; buf = ""; in_summary = 0
+        }
+        /^layers:[[:space:]]*$/ { in_block = 1; next }
+        in_block && /^[A-Za-z]/ { flush(); in_block = 0 }
+        in_block && /^[[:space:]]+-[[:space:]]*tool:/ {
+            flush()
+            line = $0
+            sub(/^[[:space:]]+-[[:space:]]*tool:[[:space:]]*/, "", line)
+            tool = clean(line)
+            have_item = 1
+            next
+        }
+        in_block && have_item && in_summary && /^[[:space:]]+-[[:space:]]/ {
+            line = $0; sub(/^[[:space:]]+-[[:space:]]*/, "", line); buf = buf clean(line) "\n"; next
+        }
+        # Any other key ends the summary list (no next: the key is still read).
+        in_block && have_item && /^[[:space:]]+[A-Za-z_]+:/ { in_summary = 0 }
+        in_block && have_item && /^[[:space:]]+summary:[[:space:]]*$/ { in_summary = 1; next }
+        in_block && have_item && /^[[:space:]]+position:/ {
+            line = $0; sub(/^[[:space:]]+position:[[:space:]]*/, "", line); position = clean(line); next
+        }
+        END { flush() }
+    ' "${file}"
+}
+
 # The layer adapters this running core knows (docs/decisions-log.md D82).
 # Deliberately duplicated in lib/manifest/validate.sh, which runs standalone
 # (same precedent as the dest denylist below); tests/check-dest-denylist-
