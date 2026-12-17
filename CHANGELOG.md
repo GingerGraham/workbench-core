@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-17
+
 ### Added
 
 - **Workbench asks before adding taste defaults where you have no config
