@@ -50,6 +50,32 @@ module scaffolded from `workbench-template` should carry it from the
 start; check `workbench-template`'s own `release.yml` is current before
 assuming a fresh module already has it.
 
+That `release.yml` also passes `platforms: linux` on its `ci` job. The PR
+that brought the code to `main` already ran every platform, so the run on
+`main` runs lint, the scans and the Linux jobs only (`docs/decisions-log.md`
+D167, D178). The line needs a `module-ci.yml` pin from the release that
+added the `platforms` input; an older pin fails at parse time. Keep every
+`workbench-core` pin in the repo on one tag.
+
+```yaml
+  # Lint, scans and the Linux jobs only: the PR that brought the code to main
+  # ran every platform (workbench-core docs/decisions-log.md D167, D178).
+  ci:
+    name: ci
+    needs: guard
+    if: needs.guard.outputs.proceed == 'true'
+    permissions:
+      contents: read
+    uses: GingerGraham/workbench-core/.github/workflows/module-ci.yml@<core tag>
+    with:
+      module_name: <module>
+      platforms: linux
+```
+
+The module's `ci.yml` passes no `platforms`: its scope job decides, and a
+pull request that changes only documentation (a release PR included) runs
+Linux only.
+
 ## Module documentation
 
 Every module documents itself for the people using it, in a layout
@@ -855,7 +881,8 @@ A change that adds, removes or changes a function, alias, installer or setting u
 
 If this module has a `tests/` suite, run its `check-*.sh` scripts
 directly before pushing — `module-ci.yml` runs the same suite on
-`ubuntu-latest` and `macos-latest`. Validate the manifest with
+`ubuntu-latest` and `macos-latest` (a documentation-only PR skips macOS).
+Validate the manifest with
 `lib/manifest/validate.sh` from a `workbench-core` checkout (or let CI
 do it for you).
 

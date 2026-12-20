@@ -4,6 +4,18 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A pull request that changes only documentation skips the macOS
+  tests, in this repo and in every module.** The root `*.md` files,
+  `docs/`, `LICENSE`, the issue and PR templates and `assets/images/`
+  count as documentation; any other path, including a `.md` file
+  elsewhere, runs every platform. The Linux jobs still run, because some
+  suites check documentation against code. Module CI also gains a
+  `platforms` input, so a module's release workflow can skip macOS on the
+  run on `main`, as this repo already does. Module release PRs change only
+  `CHANGELOG.md`, so they run Linux only.
+
 ## [2.40.1] - 2026-12-17
 
 ### Fixed

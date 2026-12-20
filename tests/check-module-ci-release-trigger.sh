@@ -4,8 +4,8 @@
 # follow-up R3, docs/decisions-log.md D80, D95, security status N10): changes
 # to .github/actions/**, .github/workflows/module-*.yml,
 # .github/scripts/module-ci/**, .github/scripts/module-release/** or
-# .github/scripts/module-pr-check/** since the last tag must ask for a patch
-# release; nothing else may.
+# .github/scripts/module-pr-check/** or .github/scripts/ci/decide-platforms.sh
+# (D178) since the last tag must ask for a patch release; nothing else may.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -84,6 +84,21 @@ git tag v1.0.4
 commit_file .github/scripts/module-pr-check/check-pr-title-format.sh
 out="$(run_detect)"
 if grep -qx 'force_severity=patch' <<< "${out}"; then ok ".github/scripts/module-pr-check/** change forces a patch release (N10)"; else fail "module-pr-check script: got [${out}]"; fi
+
+# 11-12. module-ci.yml's ci scope job runs .github/scripts/ci/decide-platforms.sh
+#        from the core checkout (D178), so it counts; the sibling
+#        run-tests.sh, which module CI never runs, still doesn't.
+git tag v1.0.5
+commit_file .github/scripts/ci/run-tests.sh
+out="$(run_detect)"
+if [[ "${out}" == "force_severity=" ]]; then ok ".github/scripts/ci/run-tests.sh change does not force a release"; else fail "run-tests.sh: got [${out}]"; fi
+commit_file .github/scripts/ci/decide-platforms.sh
+out="$(run_detect)"
+if grep -qx 'force_severity=patch' <<< "${out}" && grep -q '^reason=.*decide-platforms' <<< "${out}"; then
+    ok ".github/scripts/ci/decide-platforms.sh change forces a patch release (D178)"
+else
+    fail "decide-platforms.sh: got [${out}]"
+fi
 
 echo
 if [[ "${FAILED}" -eq 0 ]]; then

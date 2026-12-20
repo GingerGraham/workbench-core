@@ -793,7 +793,7 @@ On every pull request it runs:
 
 - **shellcheck** over `shell/**/*.sh` and `hooks/*.sh`.
 - **The manifest validator.**
-- **Your own tests**: any `tests/check-*.sh` files, on Linux and macOS.
+- **Your own tests**: any `tests/check-*.sh` files, on Linux and macOS. A pull request that changes only documentation (the root `*.md` files, `docs/`, `LICENSE`) runs the Linux jobs and skips macOS.
 - **Add to core.** Does this branch add correctly to workbench? It runs real `wb add`, `wb track --branch <your-PR-branch>` and `wb update` against your module's own repository (a fork's, for a pull request from a fork), in a scratch home directory. It then checks that every `deploy:` destination landed, every getter appears in `wb functions`, every installer appears in `wb tools list`, a second `wb update` changes nothing, and `wb remove` removes the module cleanly. It runs with `--allow-hooks`, so your hook runs for real.
 - **Clean shell start**: the rules in [Keeping shell start clean](#keeping-shell-start-clean), in bash and zsh.
 
