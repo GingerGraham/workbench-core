@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-20
+
 ### Changed
 
 - **`wb tools list` is now a table sized to its content: module, tool,
