@@ -4,6 +4,12 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`wb tools list --status` says it can take a few seconds.** The table
+  appears once every tool's check has run, so the command now prints a
+  note first instead of looking stuck.
+
 ## [2.41.0] - 2026-12-20
 
 ### Changed
