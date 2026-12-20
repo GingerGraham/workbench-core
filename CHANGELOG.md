@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.40.2] - 2026-12-20
+
 ### Changed
 
 - **A pull request that changes only documentation skips the macOS
