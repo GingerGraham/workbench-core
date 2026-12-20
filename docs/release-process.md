@@ -124,7 +124,9 @@ never runs. On the release PR, `ci.yml`'s `ci scope` job runs
 `.github/scripts/release/check-release-pr-diff.sh`; when the diff is
 bump-only (`VERSION`, `CHANGELOG.md` and version lines), both platform
 test jobs are skipped and report as passed (D167). Lint and the
-security scans still run. Once they pass, GitHub merges the PR
+security scans still run. A module repo's release PR changes only
+`CHANGELOG.md`, so module CI treats it as a documentation-only PR and runs
+Linux only (D178). Once they pass, GitHub merges the PR
 itself — signing the merge commit, keeping history linear.
 
 `release-finalize.yml` then picks up: triggered when a `release/v*` PR

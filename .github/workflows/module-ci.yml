@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: ""
+      platforms:
+        description: "Which platform test jobs run: all, linux or none. Empty (default) lets the ci scope job decide (documentation-only PRs get linux). A module's release.yml passes linux for its run on main: the feature PR already ran every platform (workbench-core docs/decisions-log.md D167, D178)."
+        required: false
+        type: string
+        default: ""
 
 # Caller permissions required: contents: read (this workflow only reads —
 # checks out repos, downloads a pinned yq, runs tests/scans; it never
@@ -46,6 +51,43 @@ jobs:
             echo "No core_ref given -- resolved to latest published release: ${tag}"
             echo "ref=${tag}" >> "$GITHUB_OUTPUT"
           fi
+
+  # Platform testing happens once, on the feature PR (docs/decisions-log.md
+  # D167, ported to module CI by D178). A module's release.yml passes
+  # platforms: linux for the run on main; a documentation-only PR, which
+  # includes every module release PR (CHANGELOG.md only), runs Linux only.
+  # The script comes from the same core ref every other job uses, and runs
+  # with this module's checkout as the current directory.
+  scope:
+    name: ci scope
+    needs: resolve-core-ref
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.decide.outputs.linux }}
+      macos: ${{ steps.decide.outputs.macos }}
+    steps:
+      - name: Checkout this module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The documentation-only check diffs the PR's base and head commits.
+          fetch-depth: 0
+
+      - name: Checkout workbench-core@${{ needs.resolve-core-ref.outputs.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GingerGraham/workbench-core
+          ref: ${{ needs.resolve-core-ref.outputs.ref }}
+          path: _core
+
+      - name: Decide which platform test jobs run
+        id: decide
+        shell: bash
+        env:
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: _core/.github/scripts/ci/decide-platforms.sh >> "$GITHUB_OUTPUT"
 
   lint:
     name: shellcheck
@@ -105,19 +147,21 @@ jobs:
       - name: Preference docs match the manifest
         run: _core/.github/scripts/module-ci/check-preference-docs.sh
 
-  structural-tests:
-    name: structural tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+  # Two jobs, not an os matrix, for the reason core's ci.yml gives (D167): a
+  # job skipped by its `if:` reports as passed under its own name, while a
+  # skipped matrix job reports under an unexpanded name and leaves a
+  # required check waiting. Names match what the matrix produced. Each runs
+  # if `scope` did not succeed, so a broken decision never skips testing.
+  structural-tests-linux:
+    name: structural tests (ubuntu-latest)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.linux == 'true') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Module tests exercise sourced shell code under zsh as well as bash
-      # (D157); macOS ships zsh, ubuntu runners don't.
+      # (D157); ubuntu runners don't ship zsh.
       - name: Install zsh
-        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q zsh
       - name: Run this module's own tests/check-*.sh, if any
         shell: bash
@@ -135,14 +179,37 @@ jobs:
           done
           exit "${failed}"
 
-  add-to-core:
-    name: add to core (${{ matrix.os }})
-    needs: resolve-core-ref
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+
+  structural-tests-macos:
+    name: structural tests (macos-latest)
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.macos == 'true') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # macOS ships zsh, so no install step here (see structural-tests-linux).
+      - name: Run this module's own tests/check-*.sh, if any
+        shell: bash
+        run: |
+          shopt -s nullglob
+          suites=(tests/check-*.sh)
+          if [[ ${#suites[@]} -eq 0 ]]; then
+            echo "No tests/check-*.sh in this repo -- skipping."
+            exit 0
+          fi
+          failed=0
+          for s in "${suites[@]}"; do
+            echo "=== ${s} ==="
+            bash "${s}" || failed=1
+          done
+          exit "${failed}"
+
+
+  add-to-core-linux:
+    name: add to core (ubuntu-latest)
+    needs: [resolve-core-ref, scope]
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.linux == 'true') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout this module
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,9 +258,8 @@ jobs:
           echo "/tmp" >> "$GITHUB_PATH"
 
       # check-clean-shell.sh starts interactive zsh as well as bash (D94);
-      # macOS ships zsh, ubuntu runners don't.
+      # ubuntu runners don't ship zsh.
       - name: Install zsh
-        if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q zsh
 
       - name: Resolve module ref under test
@@ -227,7 +293,96 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: add-to-core-${{ matrix.os }}
+          name: add-to-core-ubuntu-latest
+          path: add-to-core-output.log
+          if-no-files-found: warn
+
+  add-to-core-macos:
+    name: add to core (macos-latest)
+    needs: [resolve-core-ref, scope]
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.macos == 'true') }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout this module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: _module
+
+      - name: Checkout workbench-core@${{ needs.resolve-core-ref.outputs.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GingerGraham/workbench-core
+          ref: ${{ needs.resolve-core-ref.outputs.ref }}
+          path: _core
+
+      - name: Install yq
+        shell: bash
+        env:
+          YQ_VERSION: "4.44.3"
+        run: |
+          set -euo pipefail
+          OS="$(uname | tr '[:upper:]' '[:lower:]')"
+          case "$(uname -m)" in
+            x86_64|amd64) ARCH=amd64 ;;
+            arm64|aarch64) ARCH=arm64 ;;
+            *) echo "Unrecognised architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          # Same release as manifest-validate's "Install yq" step, verified the
+          # same way -- one hash per platform this job's matrix (and any future
+          # os/arch it grows to) can resolve to.
+          case "${OS}_${ARCH}" in
+            linux_amd64)  YQ_SHA256="a2c097180dd884a8d50c956ee16a9cec070f30a7947cf4ebf87d5f36213e9ed7" ;;
+            linux_arm64)  YQ_SHA256="0e7e1524f68d91b3ff9b089872d185940ab0fa020a5a9052046ef10547023156" ;;
+            darwin_amd64) YQ_SHA256="216ddfa03e7ba0e5aba00b236ec78324b5bfc49b610db254fe92310878baea20" ;;
+            darwin_arm64) YQ_SHA256="559a594ef7a6ebc5b81a67b7717fb3accedd266d8fa7d8352da7fec9e463f48b" ;;
+            *) echo "No known yq v${YQ_VERSION} checksum for ${OS}_${ARCH}" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_${OS}_${ARCH}" -o /tmp/yq
+          # sha256sum is GNU coreutils (ubuntu-latest); macos-latest has
+          # shasum (Perl, ships with macOS) instead -- this job's matrix
+          # runs both.
+          if command -v sha256sum &>/dev/null; then
+            echo "${YQ_SHA256}  /tmp/yq" | sha256sum -c -
+          else
+            echo "${YQ_SHA256}  /tmp/yq" | shasum -a 256 -c -
+          fi
+          chmod +x /tmp/yq
+          echo "/tmp" >> "$GITHUB_PATH"
+
+      # macOS ships zsh, so no install step here (see add-to-core-linux).
+
+      - name: Resolve module ref under test
+        id: ref
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REPO_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          HEAD_REPO_NAME: ${{ github.event.pull_request.head.repo.name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            { echo "branch=${HEAD_REF}"; echo "owner=${HEAD_REPO_OWNER}"; echo "repo=${HEAD_REPO_NAME}"; } >> "$GITHUB_OUTPUT"
+          else
+            { echo "branch=${REF_NAME}"; echo "owner=${REPOSITORY%%/*}"; echo "repo=${REPOSITORY##*/}"; } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run add-to-core check
+        env:
+          WB: ${{ github.workspace }}/_core/bin/wb
+          MODULE_NAME: ${{ inputs.module_name }}
+          MODULE_ROOT: ${{ github.workspace }}/_module
+          MODULE_URL: https://github.com/${{ steps.ref.outputs.owner }}/${{ steps.ref.outputs.repo }}.git
+          MODULE_BRANCH: ${{ steps.ref.outputs.branch }}
+        run: _core/.github/scripts/module-ci/check-add-to-core.sh | tee add-to-core-output.log
+        shell: bash
+
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: add-to-core-macos-latest
           path: add-to-core-output.log
           if-no-files-found: warn
 

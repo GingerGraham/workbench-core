@@ -5,7 +5,8 @@
 # or the scripts those workflows run from the core checkout they resolve:
 # .github/scripts/module-ci/** (D40, added by D95),
 # .github/scripts/module-release/** and .github/scripts/module-pr-check/**
-# (added for security status N10).
+# (added for security status N10), and .github/scripts/ci/decide-platforms.sh
+# (module-ci.yml's ci scope job, D178).
 # Those paths are not registered files, so compute-bumps.sh would never bump
 # for them on its own, and module CI (which resolves core's latest release,
 # D78) would keep running stale rules (security review follow-up R3, D80).
@@ -31,7 +32,7 @@ if [[ -z "${prev_tag}" ]]; then
     exit 0
 fi
 
-changed="$(git diff --name-only "${prev_tag}..HEAD" -- '.github/actions' '.github/workflows/module-*.yml' '.github/scripts/module-ci' '.github/scripts/module-release' '.github/scripts/module-pr-check')"
+changed="$(git diff --name-only "${prev_tag}..HEAD" -- '.github/actions' '.github/workflows/module-*.yml' '.github/scripts/module-ci' '.github/scripts/module-release' '.github/scripts/module-pr-check' '.github/scripts/ci/decide-platforms.sh')"
 if [[ -z "${changed}" ]]; then
     echo "force_severity="
     exit 0
@@ -40,4 +41,4 @@ fi
 echo "detect-module-ci-changes: module-consumed CI files changed since ${prev_tag}:" >&2
 printf '  %s\n' "${changed//$'\n'/$'\n'  }" >&2
 echo "force_severity=patch"
-echo "reason=Publish module-consumed CI changes since ${prev_tag} (.github/actions, module-*.yml, .github/scripts/module-ci) so module CI picks them up (D80, D95)."
+echo "reason=Publish module-consumed CI changes since ${prev_tag} (.github/actions, module-*.yml, .github/scripts/module-ci, .github/scripts/ci/decide-platforms.sh) so module CI picks them up (D80, D95, D178)."

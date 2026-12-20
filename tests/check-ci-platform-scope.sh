@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # tests/check-ci-platform-scope.sh — acceptance check for
-# .github/scripts/ci/decide-platforms.sh (docs/decisions-log.md D167 —
-# number assigned at build time). Platform tests may be skipped only for an
-# explicit caller request or a genuine, bump-only release PR; every other
-# case, and every doubtful one, must run every platform.
+# .github/scripts/ci/decide-platforms.sh (docs/decisions-log.md D167, D178).
+# Platform tests may be reduced in three cases only: an explicit caller
+# request, a genuine bump-only release PR (none), and a pull request whose
+# diff changes only documentation (Linux only). Every other case, and every
+# doubtful one, must run every platform.
 #
 # Bash 3.2 compatible: runs under macOS /bin/bash in CI.
 set -uo pipefail
@@ -86,6 +87,65 @@ expect "release-looking PR on a push event: every platform" "${ALL}" "$(decide $
 expect "empty bot login and author do not match each other" "${ALL}" "$(decide EVENT_NAME=pull_request HEAD_REF=release/v1.4.1 HEAD_REPO=GingerGraham/workbench-core REPOSITORY=GingerGraham/workbench-core BASE_SHA="${BASE}" HEAD_SHA="${BUMP_ONLY}")"
 # shellcheck disable=SC2046
 expect "caller value wins over release PR detection" "${LINUX}" "$(decide $(release_pr_env "${BUMP_ONLY}") INPUT_PLATFORMS=linux)"
+
+# --- Documentation-only pull requests (D178) --------------------------------
+# Each case is a branch off BASE. A feature PR here has no RELEASE_BOT_LOGIN,
+# the way module callers have none.
+
+# docs_case <label> <expected> <file>... — commits the given files on a new
+# branch off BASE and runs the script as a pull request from it.
+docs_case() {
+    local label="$1" want="$2" file head
+    shift 2
+    git checkout -q -b "case-$((check_no + 1))" "${BASE}"
+    for file in "$@"; do
+        mkdir -p "$(dirname "${file}")"
+        printf 'edit %s\n' "${RANDOM}" >> "${file}"
+    done
+    git add -A && git commit -q -m "case: ${label}"
+    head="$(git rev-parse HEAD)"
+    expect "${label}" "${want}" "$(decide EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${head}")"
+}
+
+docs_case "docs-only PR: root README.md runs Linux only" "${LINUX}" README.md
+docs_case "docs-only PR: a new docs/ file runs Linux only" "${LINUX}" docs/guide/x.md
+docs_case "docs-only PR: several documentation paths run Linux only" "${LINUX}" CHANGELOG.md docs/a.md LICENSE .github/ISSUE_TEMPLATE/bug.yml
+docs_case "docs-only PR: module release PR shape (CHANGELOG.md only) runs Linux only" "${LINUX}" CHANGELOG.md
+docs_case "docs-only PR: repo-host text files run Linux only" "${LINUX}" .github/PULL_REQUEST_TEMPLATE.md .github/copilot-instructions.md assets/images/logo.svg
+docs_case ".md below the root is code: every platform" "${ALL}" contracts/spec.md
+docs_case "a deployed-looking .md is code: every platform" "${ALL}" files/notes.md
+docs_case "docs plus code: every platform" "${ALL}" README.md code.sh
+docs_case "a workflow file next to docs: every platform" "${ALL}" docs/a.md .github/workflows/ci.yml
+
+# Rename code -> docs: --no-renames lists both paths, so it counts as code.
+git checkout -q -b case-rename "${BASE}"
+mkdir -p docs
+git mv code.sh docs/code.md
+git commit -q -m "case: rename code into docs"
+RENAME_HEAD="$(git rev-parse HEAD)"
+expect "code renamed into docs/: every platform" "${ALL}" "$(decide EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${RENAME_HEAD}")"
+
+# main moved on after the branch point: three dots diffs from the merge base,
+# so main's later code commit is not charged to the PR.
+git checkout -q -b case-branch "${BASE}"
+printf 'edit\n' >> README.md
+git add -A && git commit -q -m "case: branch edits README"
+BRANCH_HEAD="$(git rev-parse HEAD)"
+git checkout -q -b case-main-moved "${BASE}"
+printf 'echo main moved\n' >> code.sh
+git add -A && git commit -q -m "case: main gains code"
+MAIN_TIP="$(git rev-parse HEAD)"
+expect "main moved on after the branch point: three-dot diff, Linux only" "${LINUX}" "$(decide EVENT_NAME=pull_request BASE_SHA="${MAIN_TIP}" HEAD_SHA="${BRANCH_HEAD}")"
+
+# Doubtful input always runs every platform.
+expect "documentation-only diff on a push event: every platform" "${ALL}" "$(decide EVENT_NAME=push BASE_SHA="${BASE}" HEAD_SHA="${BRANCH_HEAD}")"
+expect "pull request with no BASE_SHA: every platform" "${ALL}" "$(decide EVENT_NAME=pull_request HEAD_SHA="${BRANCH_HEAD}")"
+expect "pull request with no HEAD_SHA: every platform" "${ALL}" "$(decide EVENT_NAME=pull_request BASE_SHA="${BASE}")"
+expect "pull request with an unknown BASE_SHA: every platform" "${ALL}" "$(decide EVENT_NAME=pull_request BASE_SHA=deadbeef HEAD_SHA="${BRANCH_HEAD}")"
+expect "pull request with an empty diff: every platform" "${ALL}" "$(decide EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${BASE}")"
+expect "caller value wins over the documentation rule" "${ALL}" "$(decide EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${BRANCH_HEAD}" INPUT_PLATFORMS=all)"
+# shellcheck disable=SC2046
+expect "release PR rules still win: bump-only is none, not linux" "${NONE}" "$(decide $(release_pr_env "${BUMP_ONLY}"))"
 
 echo
 echo "check-ci-platform-scope: ${check_no} checks, ${FAILED} failed"

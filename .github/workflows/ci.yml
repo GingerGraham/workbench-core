@@ -30,7 +30,8 @@ jobs:
 
   # Platform testing happens once, on the feature PR. Code reaches main only
   # through a PR, so the run on main (release.yml) and the release PR skip
-  # what that PR already proved (docs/decisions-log.md D167).
+  # what that PR already proved (docs/decisions-log.md D167). A
+  # documentation-only PR runs Linux only (D178).
   # .github/scripts/ci/decide-platforms.sh has the rules; any doubt runs
   # every platform.
   scope:
