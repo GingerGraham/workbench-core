@@ -96,15 +96,23 @@ else
     ok "an underscore-prefixed helper function is correctly excluded from discovery"
 fi
 
-# ── 2. wb tools list groups discovered installers by owning module. ────────
+# ── 2. wb tools list shows each discovered tool with its module. ───────────
+# A table (docs/decisions-log.md D179): MODULE then TOOL, one row per tool,
+# indented two spaces. Captured output is never folded into blocks.
 LIST_OUT="$(_wb_cmd_tools_list 2>&1)"
-if grep -q "alpha-tools:" <<< "${LIST_OUT}" \
-    && grep -q "terraform" <<< "${LIST_OUT}" \
-    && grep -q "gizmo" <<< "${LIST_OUT}"; then
-    ok "'wb tools list' groups discovered install-* tools under the declaring module's name"
+if grep -qE '^  MODULE +TOOL$' <<< "${LIST_OUT}" \
+    && grep -qE '^  alpha-tools +terraform$' <<< "${LIST_OUT}" \
+    && grep -qE '^  alpha-tools +gizmo$' <<< "${LIST_OUT}"; then
+    ok "'wb tools list' shows each discovered tool on a row with its module's name"
 else
     fail "'wb tools list' did not list alpha-tools' installers as expected"
     echo "${LIST_OUT}"
+fi
+if grep -q 'install-' <<< "${LIST_OUT}"; then
+    fail "'wb tools list' still shows an install-<name> function"
+    echo "${LIST_OUT}"
+else
+    ok "'wb tools list' shows tool names only, not their install-<name> functions"
 fi
 
 # ── 3. wb tools install with NO target is a usage error — nothing runs. ────
@@ -246,10 +254,9 @@ fi
 
 # ── 8. wb tools list --status shows the three-way status per tool. ─────────
 # Anchored on end-of-line with a required leading space, not a bare
-# substring match — "installed-gizmo" (the function-name column) and
-# "not-installed" (a real status value) both contain "installed" as a
-# substring, so a plain `grep "installed"` would false-positive on every
-# row regardless of actual status.
+# substring match — "not-installed" (a real status value) contains
+# "installed" as a substring, so a plain `grep "installed"` would
+# false-positive on every row regardless of actual status.
 STATUS_OUT="$(_wb_cmd_tools_list --status 2>&1)"
 gizmo_row="$(grep "gizmo" <<< "${STATUS_OUT}" || true)"
 if grep -qE '[[:space:]]installed$' <<< "${gizmo_row}"; then

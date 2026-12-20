@@ -4,6 +4,16 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`wb tools list` is now a table sized to its content: module, tool,
+  and with `--status`, whether it's installed.** The `install-<name>`
+  column is gone, because the tool name is what you type; `wb tools
+  install install-<name>` still works. A long name no longer pushes its
+  status out of line. On a narrow terminal each tool prints as a block
+  titled `<module>/<tool>`; piped output is always the table. With
+  `--status`, the table appears once every check has run, not row by row.
+
 ## [2.40.2] - 2026-12-20
 
 ### Changed

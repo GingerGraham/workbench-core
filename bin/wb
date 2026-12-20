@@ -1577,34 +1577,58 @@ _wb_cmd_tools_list() {
         --status) show_status="true" ;;
     esac
 
-    local name abs_path func friendly current_module="" any="false" status
     echo
-    echo "[INFO] Discovered install-* tools, by module:"
-    echo "  Run 'wb tools install <name>...' (or 'wb tools upgrade <name>...') using the names"
-    echo "  in the left column below — the right column is the underlying function name,"
-    echo "  not something to type directly."
+    echo "[INFO] Tools your modules can install. Install one with 'wb tools install <tool>...'"
     if [[ "${show_status}" == "false" ]]; then
-        echo "  Pass --status to also show whether each tool is already installed"
-        echo "  (requires the owning module to implement installed-<name> — see"
-        echo "  docs/guide/module-authoring.md)."
+        echo "  Pass --status to also show whether each tool is already installed."
     fi
+    echo
+
+    # The rows are built before anything is drawn: workbench_table sizes
+    # each column to its longest value, so it reads them all first. With
+    # --status, that is after every installed-<name> check has run.
+    local rows
+    rows="$(_wb_tools_list_rows "${show_status}")"
+    if [[ -z "${rows}" ]]; then
+        echo "  (none discovered)"
+        echo
+        return 0
+    fi
+
+    {
+        if [[ "${show_status}" == "true" ]]; then
+            printf 'MODULE\tTOOL\tSTATUS\n'
+        else
+            printf 'MODULE\tTOOL\n'
+        fi
+        printf '%s\n' "${rows}"
+    } | workbench_table --indent 2 --title-columns 2
+
+    if [[ "${show_status}" == "true" ]] && grep -q "$(printf '\t')unresponsive\$" <<< "${rows}"; then
+        echo
+        echo "  unresponsive: the module has no installed-<tool> check, or the check failed."
+    fi
+    echo
+}
+
+# _wb_tools_list_rows <show-status: true|false>
+# 'wb tools list' rows, TAB-separated, no header: <module> <tool>, plus
+# <status> with --status. The install-<tool> function isn't shown: it is
+# always "install-" and the tool's name, and the name is what
+# 'wb tools install' takes (docs/decisions-log.md D179, which replaces
+# D41's right-hand column).
+_wb_tools_list_rows() {
+    local show_status="$1"
+    local name abs_path func friendly status
     while IFS='|' read -r name abs_path func friendly; do
         [[ -z "${friendly}" ]] && continue
-        any="true"
-        if [[ "${name}" != "${current_module}" ]]; then
-            echo
-            echo "  ${name}:"
-            current_module="${name}"
-        fi
         if [[ "${show_status}" == "true" ]]; then
             status="$(_wb_tools_check_installed "${name}" "${abs_path}" "${func}" "${friendly}")"
-            printf '    %-24s %-24s %s\n' "${friendly}" "${func}" "${status}"
+            printf '%s\t%s\t%s\n' "${name}" "${friendly}" "${status}"
         else
-            printf '    %-24s %s\n' "${friendly}" "${func}"
+            printf '%s\t%s\n' "${name}" "${friendly}"
         fi
     done < <(workbench_tools_collect)
-    [[ "${any}" == "false" ]] && echo "  (none discovered)"
-    echo
 }
 
 # _wb_tools_invoke <verb> <module> <abs-path> <function> <friendly-name>
@@ -4784,8 +4808,8 @@ module tells it via an optional installed-<name> predicate (see below);
 that's entirely the module author's responsibility
 (docs/guide/module-authoring.md).
 
-  list [--status]     Print every discovered installer, grouped by owning
-                        module. With --status, also runs each tool's
+  list [--status]     Print every discovered tool as a table: its module
+                        and its name. With --status, also runs each tool's
                         installed-<name> predicate (if declared) and shows
                         whether it's already installed. Default with no
                         subcommand.
@@ -4809,10 +4833,8 @@ that's entirely the module author's responsibility
                         already there. Named tools that aren't installed
                         are listed in the summary.
 
-<name> is the friendly name shown in 'wb tools list' (e.g. "direnv"), not
-the underlying install-<name> function — though the install-<name> form
-is also accepted, as a fallback, since it's what 'wb tools list' prints
-alongside each friendly name.
+<name> is the name in the TOOL column of 'wb tools list' (e.g. "direnv").
+The underlying function's name, install-<name>, is also accepted.
 
 Two modules declaring the same friendly name is a collision, resolved by
 first-by-module-name-order-wins and warned about once — 'wb tools list'

@@ -148,13 +148,15 @@ for ((i = 0; i < getter_count; i++)); do
 done
 
 # 6. Any register.installers[] file's install-<name> functions show up in
-#    `wb tools list`, grouped under this module's own name (_wb_cmd_tools_list,
-#    bin/wb) -- `wb tools list` always prints its header/"(none discovered)"
-#    line, so a bare non-empty check would pass even with nothing discovered.
+#    `wb tools list`, on a row whose MODULE column is this module's own name
+#    (_wb_cmd_tools_list, bin/wb) -- `wb tools list` always prints its
+#    header/"(none discovered)" line, so a bare non-empty check would pass
+#    even with nothing discovered. Captured output is the table, one row per
+#    tool, never folded (workbench_table, docs/decisions-log.md D158).
 installer_count="$(yq '.register.installers // [] | length' "${MANIFEST}")"
 if [[ "${installer_count}" -gt 0 ]]; then
     tools_out="$("${WB}" tools list 2>&1)"
-    if grep -qx "  ${MODULE_NAME}:" <<< "${tools_out}"; then
+    if awk -v m="${MODULE_NAME}" '$1 == m && NF >= 2 { found = 1 } END { exit !found }' <<< "${tools_out}"; then
         ok "wb tools list shows '${MODULE_NAME}' with ${installer_count} installer file(s) registered"
     else
         fail "wb tools list does not show '${MODULE_NAME}' despite ${installer_count} installer file(s) registered"

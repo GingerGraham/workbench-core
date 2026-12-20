@@ -72,7 +72,7 @@ Long output is shown a page at a time: space for the next page, Enter for the ne
 Lists and runs the installers your modules provide, for software such as `direnv`, `terraform` or `jq`. Nothing is installed unless you ask, and installers never run on a schedule.
 
 ```sh
-wb tools list                  # every installer, by module
+wb tools list                  # every tool, with its module
 wb tools list --status         # also show which tools are already installed
 wb tools install direnv        # install one tool
 wb tools install direnv jq     # install several
@@ -80,6 +80,18 @@ wb tools install all           # install everything (asks first)
 wb tools upgrade               # upgrade every tool that's already installed
 wb tools upgrade direnv        # upgrade one
 ```
+
+`wb tools list` shows each tool with the module it comes from. Use the name in the TOOL column with `wb tools install` and `wb tools upgrade`:
+
+```text
+  MODULE      TOOL         STATUS
+  ------      ----         ------
+  containers  k9s          installed
+  containers  lazydocker   not-installed
+  shell       zoxide       installed
+```
+
+On a terminal too narrow for the table, each tool is shown as a block, titled `<module>/<tool>`. Piped output (`wb tools list | grep shell`) is always the table, one tool per line.
 
 `wb tools upgrade` only touches tools that are already installed. It never installs something new.
 

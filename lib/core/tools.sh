@@ -78,14 +78,15 @@ ${friendly}|${name}"
 # de-duplicated installer, or nothing (exit 1) if no such tool exists.
 #
 # <name> is matched against the friendly name first — the primary key
-# (e.g. "direnv"), what 'wb tools list' shows in its left column and what
+# (e.g. "direnv"), what 'wb tools list' shows in its TOOL column and what
 # de-duplication/collision resolution in workbench_tools_collect operates
 # on. As a fallback only, if no friendly-name match is found and <name>
 # starts with "install-", that prefix-stripped spelling is also accepted —
-# 'wb tools list' also prints the raw install-<name> function in its
-# right column, and that's the value someone most often copies by
-# mistake (docs/decisions-log.md D41). This never changes which tool wins
-# a collision; it just maps a second spelling onto the same lookup.
+# 'wb tools list' printed the raw install-<name> function until
+# docs/decisions-log.md D179, and it was the value most often copied by
+# mistake (D41), so the spelling stays accepted. This never changes which
+# tool wins a collision; it just maps a second spelling onto the same
+# lookup.
 #
 # Both spellings are checked in a single pass over workbench_tools_collect
 # (rather than a second, recursive call) so a collision warning fires at
