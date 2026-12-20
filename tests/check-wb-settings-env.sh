@@ -107,7 +107,7 @@ has "aur=<true>" && ok "uncommented without export, it reaches the installer" ||
 has "child=<true>" && ok "and a program the installer runs" || fail "installer's child: ${OUT}"
 
 OUT="$(bash "${WB}" tools list --status 2>&1)"
-[[ "${OUT}" =~ install-probe[[:space:]]+installed ]] \
+[[ "${OUT}" =~ [[:space:]]probe[[:space:]]+installed ]] \
     && ok "it reaches the installed-<name> predicate" || fail "predicate: ${OUT}"
 
 # ── other forms and precedence ───────────────────────────────────────────

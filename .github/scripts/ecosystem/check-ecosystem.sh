@@ -208,8 +208,11 @@ rc=$?
 unresponsive=""
 allowed_seen=""
 tools_seen=0
-while read -r friendly func status; do
-    case "${func}" in install-*) ;; *) continue ;; esac
+# Rows are MODULE TOOL STATUS (docs/decisions-log.md D179); anything whose
+# third field isn't one of the three statuses is the header, its rule or
+# a note, not a tool.
+while read -r _module friendly status; do
+    case "${status}" in installed|not-installed|unresponsive) ;; *) continue ;; esac
     tools_seen=$((tools_seen + 1))
     [[ "${status}" == "unresponsive" ]] || continue
     case " ${UNRESPONSIVE_ALLOWED} " in
