@@ -25,7 +25,11 @@ if [[ -z "${PREV_TAG}" ]]; then
     echo "compute-bump: no previous vX.Y.Z tag reachable from HEAD -- treating this as the first release." >&2
     OLD_VERSION="0.0.0"
 else
-    OLD_VERSION="${PREV_TAG#v}"
+    # Recalling a release deletes its tag, but GitHub never accepts that name
+    # again. CHANGELOG.md still lists the version, so count on from whichever
+    # is higher (D181).
+    released="$(sed -n 's/^## \[\([0-9]*\.[0-9]*\.[0-9]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
+    OLD_VERSION="$(printf '%s\n' "${PREV_TAG#v}" "${released:-0.0.0}" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
 fi
 
 OVERALL_SEV="none"

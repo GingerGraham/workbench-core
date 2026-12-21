@@ -22,6 +22,11 @@ All notable changes to `workbench-core` are documented here.
 
 ### Fixed
 
+- **A module's release after a recalled one is numbered correctly.**
+  Recalling a release deletes its tag, but GitHub never accepts that name
+  again, so the module's next release was numbered the same and couldn't be
+  published. It now counts on from the newest version in `CHANGELOG.md` as
+  well as the newest tag.
 - **`wb status` no longer contradicts itself for a moved tag.** It said a
   module was on `v1.0.0` and, on the next line, that `v1.0.0` wasn't
   installed. The second line now says "the changed v1.0.0".
