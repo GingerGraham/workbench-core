@@ -167,6 +167,34 @@ if command -v script >/dev/null 2>&1; then
 
     out="$(run_tty 'y\n' update asked)"
     if [[ "$(on2)" == "v1.1.0" ]]; then ok "update that adds a hook, answer y: adopted"; else fail "update, answer y: on '$(on2)': ${out}"; fi
+
+    # An add that never got its answer, because the fetch failed. The question
+    # is still open, whichever command comes next.
+    mv "${SRC2}" "${SRC2}.away"
+    run_tty 'n\n' add late "file://${SRC2}" --private >/dev/null
+    mv "${SRC2}.away" "${SRC2}"
+    late() { workbench_module_conf_get late RESOLVED_SHA ""; }
+    out="$(run update late)"
+    if [[ -z "$(late)" && "${out}" == *"nobody has said yes"* ]]; then
+        ok "add whose fetch failed, then update without a terminal: not installed"
+    else
+        fail "unanswered add, update without a terminal: on '$(late)': ${out}"
+    fi
+    out="$(run_tty 'n\n' update late)"
+    if [[ -z "$(late)" && "${out}" == *"is not a workbench module"* ]]; then
+        ok "the same from a terminal, answer n: asked, not installed"
+    else
+        fail "unanswered add, answer n: on '$(late)': ${out}"
+    fi
+    run_tty 'y\n' update late >/dev/null
+    if [[ -n "$(late)" ]]; then ok "answer y: installed"; else fail "unanswered add, answer y: not installed"; fi
+    release2 v1.2.0 hook
+    out="$(run update late)"
+    if [[ "$(workbench_module_conf_get late TRACK_REF "")" == "v1.2.0" ]]; then
+        ok "once answered, the next update doesn't ask again"
+    else
+        fail "asked again after a yes: ${out}"
+    fi
 else
     echo "SKIP: script(1) not installed — can't attach a pty for the terminal checks."
 fi

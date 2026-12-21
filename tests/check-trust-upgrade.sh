@@ -104,8 +104,7 @@ first="$(shell_says)"
 if [[ "${first}" == *"updates available for demo"* ]]; then ok "first new shell today: names the module"; else fail "update notice: ${first}"; fi
 second="$(shell_says)"
 if [[ "${second}" != *"updates available"* ]]; then ok "second new shell today: quiet"; else fail "update notice repeated: ${second}"; fi
-# Two days old: BSD date (macOS) and GNU date spell the offset differently.
-touch -t "$(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M)" "${XDG_CACHE_HOME}/workbench/update-notice.stamp"
+touch -t 202001010000 "${XDG_CACHE_HOME}/workbench/update-notice.stamp"   # BSD touch has no -d
 if [[ "$(shell_says)" == *"updates available for demo"* ]]; then ok "a day later: says it again"; else fail "no notice after a day"; fi
 
 echo

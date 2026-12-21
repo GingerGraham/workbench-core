@@ -707,7 +707,12 @@ _wb_engine_require_origin() {
 workbench_check_unofficial() {
     local name="$1" reason="$2" old_dir="$3" new_dir="$4" old_sha="$5" new_sha="$6" label="$7"
     [[ "$(workbench_module_origin "${name}")" == "third-party" ]] || return 0
-    # A first install is asked about by 'wb add', once, with the whole picture.
+    # A first install is asked about once. Normally 'wb add' does it, after
+    # its staged fetch. When that never got an answer, it is asked here.
+    if [[ "${reason}" != "stage" ]] && ! workbench_accept_new_module "${name}" "${new_dir}"; then
+        log_info "${name}: not installed — 'wb remove ${name}' forgets it"
+        return 1
+    fi
     [[ -n "${old_sha}" && -d "${old_dir}" ]] || return 0
     workbench_review_update "${name}" "${old_dir}" "${new_dir}" "${old_sha}" "${new_sha}" "${label}"
 }

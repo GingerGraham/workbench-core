@@ -1070,11 +1070,17 @@ _wb_cmd_update() {
     while IFS= read -r m; do
         [[ -z "${m}" ]] && continue
         [[ -n "${name}" && "${m}" != "${name}" ]] && continue
+        # Before any question about the user's config files (D182).
+        if ! workbench_accept_new_module "${m}"; then
+            log_info "${m}: not installed — 'wb remove ${m}' forgets it"
+            quit+=("${m}")
+            continue
+        fi
         staged+=("${m}")
     done < <(_wb_install_staged_modules "${name}")
     if [[ "${#staged[@]}" -gt 0 ]]; then
         _wb_install_modules ask false false manual "${staged[@]}" || rc=$?
-        [[ "${rc}" -eq 3 ]] && quit=("${staged[@]}")
+        [[ "${rc}" -eq 3 ]] && quit+=("${staged[@]}")
     fi
     if [[ -n "${name}" ]]; then
         [[ "${#quit[@]}" -gt 0 ]] || { _workbench_sync_version_facts; workbench_sync_module "${name}" "manual"; }

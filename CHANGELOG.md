@@ -19,7 +19,9 @@ All notable changes to `workbench-core` are documented here.
 - **`wb add` asks once before adding a module that isn't one of workbench's
   own.** It shows what the module adds and links to its code. The answer
   defaults to no. Without a terminal, add `--accept-third-party`; `wb
-  install` takes the same flag.
+  install` takes the same flag. If an add stops before you answer, because
+  the download failed or you pressed Ctrl-C, `wb update <name>` asks then,
+  and installs nothing without a yes.
 - **A changed setup step runs without a question only for official
   modules.** Run from a script with no terminal, a manual sync used to run
   any module's changed hook. It now does so only for workbench's own modules.

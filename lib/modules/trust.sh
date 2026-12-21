@@ -32,14 +32,29 @@ _wb_ask_yes() {
     return 1
 }
 
-# workbench_review_new_module <name>
+# workbench_accept_new_module <name> [<snapshot-dir>]
+# Exit 0 when nobody has to be asked, or the answer is yes. 'wb add' marks a
+# module ACCEPT_PENDING before it registers it; only a yes here clears that,
+# so an add that was interrupted or couldn't fetch is asked about next time.
+workbench_accept_new_module() {
+    local name="$1"
+    [[ "$(workbench_module_conf_get "${name}" ACCEPT_PENDING "")" == "true" ]] || return 0
+    if ! _wb_have_tty; then
+        log_warn "${name}: it isn't a workbench module, nobody has said yes to it yet, and there's no terminal to ask on. Run 'wb update ${name}' from a terminal."
+        return 1
+    fi
+    workbench_review_new_module "$@" || return 1
+    workbench_module_conf_set "${name}" ACCEPT_PENDING ""
+}
+
+# workbench_review_new_module <name> [<snapshot-dir>]
 # The one screen shown before a module that isn't official is added. Reads
 # the staged snapshot; nothing has been deployed or sourced yet.
 workbench_review_new_module() {
     local name="$1" repo dir sha link declares
     repo="$(workbench_module_repo "${name}")" || repo="$(workbench_module_conf_get "${name}" REPO_URL "")"
-    dir="$(workbench_module_current_dir "${name}")"
-    sha="$(basename "$(readlink "${dir}")")"
+    dir="${2:-$(workbench_module_current_dir "${name}")}"
+    sha="$(builtin cd -P "${dir}" && basename "$(pwd)")"
     declares="$(workbench_module_declares "${dir}")"
     link="$(_wb_review_link "${repo}" "" "${sha##*-}")"
     {
@@ -157,6 +172,8 @@ workbench_cmd_trust() {
         fi
     fi
     workbench_module_conf_set "${name}" TRUSTED_REPO "${repo}"
+    # Trusting is a yes to the module itself.
+    workbench_module_conf_set "${name}" ACCEPT_PENDING ""
     log_info "wb trust: '${name}' (${repo}) is trusted — 'wb trust --revoke ${name}' undoes it"
     workbench_is_sync_enabled "${name}" \
         || log_info "wb trust: its sync is off, so it still won't update by itself — 'wb sync enable ${name}' turns that on"

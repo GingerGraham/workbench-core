@@ -224,6 +224,13 @@ workbench_cmd_add() {
         workbench_module_conf_set "${name}" HOOKS_APPROVED_SHA ""
         workbench_module_conf_set "${name}" HELD_VERSION ""
     fi
+    # Written before REGISTERED, and cleared only by a yes: if this command
+    # stops before the question, or can't fetch, the next one still asks (D182).
+    if [[ "${origin}" != "official" && "${accept}" != "true" ]]; then
+        workbench_module_conf_set "${name}" ACCEPT_PENDING "true"
+    else
+        workbench_module_conf_set "${name}" ACCEPT_PENDING ""
+    fi
     workbench_module_conf_set "${name}" REPO_URL "${url}"
     workbench_module_conf_set "${name}" PRIVATE "${private}"
     workbench_module_conf_set "${name}" TRACK_MODE "latest"
@@ -252,8 +259,7 @@ workbench_cmd_add() {
     _workbench_sync_version_facts
     rc=0
     workbench_sync_module "${name}" "stage" || rc=$?
-    if [[ "${rc}" -eq 0 && "${origin}" != "official" && "${accept}" != "true" ]] \
-        && ! workbench_review_new_module "${name}"; then
+    if [[ "${rc}" -eq 0 ]] && ! workbench_accept_new_module "${name}"; then
         _wb_add_discard "${name}" "${is_new}"
         log_info "wb add: '${name}' was not added"
         return 0
@@ -315,6 +321,8 @@ _wb_add_is_returning() {
     local name="$1" url="$2" stored
     [[ -f "$(workbench_module_conf_path "${name}")" ]] || return 1
     workbench_is_registered "${name}" && return 1
+    # Never said yes to (D182), so there is nothing to come back to.
+    [[ "$(workbench_module_conf_get "${name}" ACCEPT_PENDING "")" != "true" ]] || return 1
     [[ -d "$(workbench_module_current_dir "${name}")" ]] || return 1
     stored="$(workbench_module_conf_get "${name}" REPO_URL "")"
     [[ -n "${stored}" ]] || return 1
