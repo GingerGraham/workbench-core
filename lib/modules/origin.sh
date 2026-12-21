@@ -15,7 +15,7 @@
 
 _wb_origin_lib_dir="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/origin.sh" "0.2.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/origin.sh" "0.3.0" || true
 
 # workbench_repo_is_official <canonical-repo>
 # One awk pass. It relies on every shipped url having the form
