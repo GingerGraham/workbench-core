@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-12-21
+
 ### Security
 
 - **An official release is adopted only once GitHub reports it as
