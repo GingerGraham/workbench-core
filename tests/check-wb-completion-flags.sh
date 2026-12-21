@@ -55,9 +55,10 @@ check_flags() {
         fail "${label}: missing${missing} (got: ${got})"
     fi
 }
-check_flags "wb add"        "$(flags_of add)"          --private --allow-hooks --fork --skip-layer --stage-only --latest --keep-version --yes
+check_flags "wb add"        "$(flags_of add)"          --private --allow-hooks --fork --accept-third-party --skip-layer --stage-only --latest --keep-version --yes
+check_flags "wb trust"      "$(flags_of trust)"        --revoke --yes
 check_flags "wb track"      "$(flags_of track)"        --latest --branch --tag --commit
-check_flags "wb install"    "$(flags_of install)"      --bundle --use-files --keep-files --follow --yes
+check_flags "wb install"    "$(flags_of install)"      --bundle --use-files --keep-files --follow --accept-third-party --yes
 check_flags "wb remove"     "$(flags_of remove)"       --restore --yes
 check_flags "wb revert"     "$(flags_of revert)"       --list --yes
 check_flags "wb uninstall"  "$(flags_of uninstall)"    --dry-run --yes
@@ -181,7 +182,7 @@ MANIFEST
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add comp-mod-d "${BARE_D}" --private >"${WORK}/add-d.log" 2>&1
+workbench_cmd_add comp-mod-d "${BARE_D}" --private --accept-third-party >"${WORK}/add-d.log" 2>&1
 
 TARGETS="$(_wb_cmd_complete reset-targets comp-mod-d 2>"${WORK}/targets.err")"
 # shellcheck disable=SC2088  # dests are the literal ~/-form text, expanded only when used
@@ -249,7 +250,7 @@ if command -v zsh &>/dev/null; then
     expect_reply "zsh: wb files use <mod> --f<TAB>"      "--follow"  "$(complete_zsh 5 wb files use some-mod --f)"
     expect_reply "zsh: wb module reset <mod> --y<TAB>"   "--yes"     "$(complete_zsh 5 wb module reset some-mod --y)"
     # The module was deregistered in section 5; register it again for zsh.
-    workbench_cmd_add comp-mod-d "${BARE_D}" --private >"${WORK}/add-d2.log" 2>&1
+    workbench_cmd_add comp-mod-d "${BARE_D}" --private --accept-third-party >"${WORK}/add-d2.log" 2>&1
     expect_reply "zsh: wb module reset <mod> <TAB>"      "all"       "$(complete_zsh 5 wb module reset comp-mod-d "")"
     # shellcheck disable=SC2088  # dests are the literal ~/-form text; zsh offers it unexpanded
     expect_reply "zsh: wb files use <mod> <TAB>"         "~/.config/compd/a.conf" "$(complete_zsh 5 wb files use comp-mod-d "")"

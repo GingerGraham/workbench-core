@@ -161,9 +161,9 @@ register:
 EOF
 make_module "${SRC_D}" "${BARE_D}"
 
-workbench_cmd_add fixture-mod "${BARE_F}" --private >"${WORK}/add-fixture.log" 2>&1
-workbench_cmd_add fxdef-mod "${BARE_D}" --private >"${WORK}/add-define.log" 2>&1
-workbench_cmd_add own-mod "${BARE_O}" --private >"${WORK}/add-own.log" 2>&1
+workbench_cmd_add fixture-mod "${BARE_F}" --private --accept-third-party >"${WORK}/add-fixture.log" 2>&1
+workbench_cmd_add fxdef-mod "${BARE_D}" --private --accept-third-party >"${WORK}/add-define.log" 2>&1
+workbench_cmd_add own-mod "${BARE_O}" --private --accept-third-party >"${WORK}/add-own.log" 2>&1
 
 MODS="${XDG_DATA_HOME}/workbench/modules"
 

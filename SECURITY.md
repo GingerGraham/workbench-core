@@ -50,10 +50,21 @@ worth reporting against specifically:
 - **Private repos use SSH deploy keys** (`lib/ssh/bootstrap.sh`); public
   `branch:`-tracked modules use `git` over HTTPS. Both shallow-clone and
   discard rather than keep a persistent checkout.
+- **A module from outside workbench is accepted once, and updates only
+  when you name it.** Modules come from three origins, worked out from the
+  repository url each time and never stored: `official` (workbench's own
+  repositories), `trusted` (a repository you ran `wb trust` for) and
+  `third-party` (the rest). `wb add` shows a third-party module's contents
+  and a link to its code, and defaults to no
+  (`docs/decisions-log.md` D182). Its updates then wait for
+  `wb update <name>`, which asks first when the new version adds a hook,
+  service, installer, config layer, setting or file the old one didn't have.
+  Trust belongs to the repository, so a changed url is third-party again.
 - **A module's `post_deploy` hook needs your consent.** Run from a script
   with no terminal, that consent is automatic on a `manual` or `track`
-  sync (kept as designed, security status N12); the scheduled sync never
-  runs a hook without it.
+  sync only for an official module (security status N12, narrowed by D182
+  to official modules); the scheduled sync never runs a hook without it.
+  Any other module's changed hook waits for a terminal.
 - **A module's background services need your consent, and the unit
   files are engine-computed.** A module's `services:` entries
   (`docs/decisions-log.md` D137) are installed only after you allow them on

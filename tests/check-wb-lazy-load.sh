@@ -86,7 +86,7 @@ EOF
 # under test here — require it explicitly to call workbench_cmd_add
 # directly, the same as bin/wb's own 'add' dispatch arm does.
 _wb_require modules/add.sh
-workbench_cmd_add lazyfix-module "${BARE}" --private >/tmp/wb-lazy-load-add.log 2>&1
+workbench_cmd_add lazyfix-module "${BARE}" --private --accept-third-party >/tmp/wb-lazy-load-add.log 2>&1
 
 if _workbench_script_version_registered lib/distribution/fetch-tarball.sh; then
     ok "distribution/fetch-tarball.sh became loaded after a real workbench_sync_module run (via 'wb add')"

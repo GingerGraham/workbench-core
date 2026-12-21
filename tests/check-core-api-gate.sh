@@ -83,7 +83,7 @@ REGLIST="${MOD_DIR}/register.list"
 
 # ── Release 1: supported. ───────────────────────────────────────────────────
 write_release ">=1.0 <2.0" v1.0.0
-workbench_cmd_add gate-mod "${BARE}" --private >"${WORK}/add.log" 2>&1
+workbench_cmd_add gate-mod "${BARE}" --private --accept-third-party >"${WORK}/add.log" 2>&1
 # 'wb add' stages; the next sync completes the cycle and renders the lists.
 workbench_sync_module gate-mod manual >"${WORK}/sync1.log" 2>&1
 
@@ -241,7 +241,7 @@ RESTATE_DIR="${XDG_DATA_HOME}/workbench/modules/restate-mod"
 
 write_release "${NEEDS_CURRENT}" v1.0.0
 fake_api 1.0
-workbench_cmd_add restate-mod "${BARE}" --private >"${WORK}/restate-add.log" 2>&1
+workbench_cmd_add restate-mod "${BARE}" --private --accept-third-party >"${WORK}/restate-add.log" 2>&1
 workbench_sync_module restate-mod manual >"${WORK}/restate-sync.log" 2>&1
 
 if [[ "$(_workbench_core_api_version)" == "${CURRENT_API}" ]]; then

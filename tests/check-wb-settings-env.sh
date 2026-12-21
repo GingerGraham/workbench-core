@@ -74,7 +74,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add probe "${WORK}/probe.git" --private >"${WORK}/add.log" 2>&1
+workbench_cmd_add probe "${WORK}/probe.git" --private --accept-third-party >"${WORK}/add.log" 2>&1
 if [[ -s "${XDG_DATA_HOME}/workbench/modules/probe/installers.list" ]]; then
     ok "fixture module registered"
 else

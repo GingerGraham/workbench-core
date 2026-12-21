@@ -146,8 +146,18 @@ Three related but distinct predicates (`lib/sync/state.sh`):
   — idempotent, non-destructive deregistration.
 - **Sync-enabled** (`SYNC_ENABLED=true`, independent of `TRACK_MODE`) —
   whether the timer/bulk `wb update` touches this module at all. Toggled by
-  `wb sync enable|disable <name>`. Together with registered, this is the set
+  `wb sync enable|disable <name>`. Together with registered **and with the
+  module updating itself** (below), this is the set
   `workbench_list_syncable_modules` returns.
+- **Updates itself** (`workbench_module_updates_itself`, docs/decisions-log.md
+  D182) — the module's origin is `official` or `trusted`. The origin is
+  derived from `REPO_URL` each time and never stored: `official` is core's own
+  repository or one in the shipped `modules.list`; `trusted` is a repository
+  whose canonical form equals `TRUSTED_REPO` (set by `wb trust`); everything
+  else is `third-party`. A third-party module is skipped by the scheduled
+  sync, by a bare `wb update` and by an upgrade's hand-over to the new
+  release; `wb update <name>` fetches it. A module that is registered, has sync
+  on and is third-party reads `paused` in `wb status`.
 - **Load-enabled** (`LOAD_ENABLED=true`, independent of the others) —
   whether new shells source this module's shell content. Toggled by
   `wb load enable|disable <name>`.

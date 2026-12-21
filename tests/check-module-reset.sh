@@ -66,7 +66,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add reset-mod "${BARE}" --private >/tmp/wb-module-reset-add.log 2>&1
+workbench_cmd_add reset-mod "${BARE}" --private --accept-third-party >/tmp/wb-module-reset-add.log 2>&1
 
 TMUX_DEST="${HOME}/.config/tmux/tmux.conf"
 VIMRC_DEST="${HOME}/.vimrc"
@@ -214,7 +214,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add reset-mod2 "${BARE2}" --private >/tmp/wb-module-reset-add2.log 2>&1
+workbench_cmd_add reset-mod2 "${BARE2}" --private --accept-third-party >/tmp/wb-module-reset-add2.log 2>&1
 
 PRIMARY_DEST="${HOME}/.config/tmux/tmux.conf"
 OTHER_DEST="${HOME}/.config/tmux/other/tmux.conf"

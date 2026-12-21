@@ -136,14 +136,14 @@ conf_of() { grep "^$2=" "${XDG_DATA_HOME}/workbench/modules/$1/sync.conf" 2>/dev
 
 # ── 1. fresh HOME: nothing to ask, every target created ─────────────────────
 new_home fresh
-run_tty 'q\n' add choice "${URL}" --private
+run_tty 'q\n' add choice "${URL}" --private --accept-third-party
 ! asked && [[ -f "${HOME}/.gitconfig" && -f "${HOME}/.ssh/config" && -f "${HOME}/.config/starship.toml" ]] \
     && ok "fresh HOME: no question, every target created" || { fail "fresh HOME (rc ${rc})"; cat "${OUT}"; }
 
 # ── 2. existing files, no terminal, no flag: keep ───────────────────────────
 new_home notty; seed_user_files
 cp "${HOME}/.gitconfig" "${WORK}/g0"; cp "${HOME}/.tmux.conf" "${WORK}/t0"; cp "${HOME}/.config/starship.toml" "${WORK}/s0"
-run_notty add choice "${URL}" --private
+run_notty add choice "${URL}" --private --accept-third-party
 ! asked && grep -q '>>> workbench choice/gitconfig under >>>' "${HOME}/.gitconfig" \
     && blocks_stripped "${HOME}/.gitconfig" | cmp -s - "${WORK}/g0" && blocks_stripped "${HOME}/.tmux.conf" | cmp -s - "${WORK}/t0" \
     && cmp -s "${HOME}/.config/starship.toml" "${WORK}/s0" \
@@ -152,7 +152,7 @@ run_notty add choice "${URL}" --private
 # ── 3. answer q: nothing changed; registered; 'wb update' asks again ────────
 new_home quit; seed_user_files
 snapshot > "${WORK}/before-quit"
-run_tty 'q\n' add choice "${URL}" --private
+run_tty 'q\n' add choice "${URL}" --private --accept-third-party
 snapshot > "${WORK}/after-quit"
 asked && cmp -s "${WORK}/before-quit" "${WORK}/after-quit" \
     && ok "quit: nothing outside workbench's own directories changed" || { fail "quit changed files (rc ${rc})"; diff "${WORK}/before-quit" "${WORK}/after-quit"; cat "${OUT}"; }
@@ -165,7 +165,7 @@ asked && grep -q '>>> workbench choice/tmux.conf under >>>' "${HOME}/.tmux.conf"
 # ── 4. answer u, then y: replaced, [user] carried; restore all ─────────────
 new_home use; seed_user_files
 cp "${HOME}/.gitconfig" "${WORK}/g0"; cp "${HOME}/.tmux.conf" "${WORK}/t0"; cp "${HOME}/.config/starship.toml" "${WORK}/s0"
-run_tty 'u\ny\n' add choice "${URL}" --private
+run_tty 'u\ny\n' add choice "${URL}" --private --accept-third-party
 [[ "$(git config --file "${HOME}/.gitconfig" --get user.email)" == "fixture@example.invalid" ]] \
     && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
     && grep -q "keep your \[user\] section (name, email)" "${OUT}" \
@@ -184,7 +184,7 @@ cmp -s "${HOME}/.gitconfig" "${WORK}/g0" && cmp -s "${HOME}/.tmux.conf" "${WORK}
 new_home choose; seed_user_files
 cp "${HOME}/.tmux.conf" "${WORK}/t0"; cp "${HOME}/.config/starship.toml" "${WORK}/s0"
 # Plan order: whole files first (starship), then layered files (gitconfig, tmux)
-run_tty 'c\ns\nu\nk\ny\n' add choice "${URL}" --private
+run_tty 'c\ns\nu\nk\ny\n' add choice "${URL}" --private --accept-third-party
 cmp -s "${HOME}/.config/starship.toml" "${WORK}/s0" \
     && grep -q '^~/.config/starship.toml|skip$' "${XDG_DATA_HOME}/workbench/modules/choice/files.policy" \
     && ok "choose: s — a skip row, the file untouched" || { fail "choose skip"; cat "${OUT}"; }
@@ -195,7 +195,7 @@ blocks_stripped "${HOME}/.tmux.conf" | cmp -s - "${WORK}/t0" && grep -q 'workben
 
 # ── 6. answer d: a unified diff, then the question again ────────────────────
 new_home diff; seed_user_files
-run_tty 'd\nq\n' add choice "${URL}" --private
+run_tty 'd\nq\n' add choice "${URL}" --private --accept-third-party
 grep -q -- '--- yours: ~/.config/starship.toml' "${OUT}" && grep -q -- '+++ workbench: choice' "${OUT}" && [[ "$(times_asked)" -eq 2 ]] \
     && ok "d: yours vs workbench as a unified diff, then asked again" || { fail "diff (asked $(times_asked)x)"; cat "${OUT}"; }
 
@@ -213,7 +213,7 @@ Match host work-*
   User worker
 EOF
 chmod 600 "${HOME}/.ssh/config"
-run_tty 'u\ny\n' add choice "${URL}" --private
+run_tty 'u\ny\n' add choice "${URL}" --private --accept-third-party
 S="${HOME}/.ssh/config"
 ok_ssh=true
 grep -q 'ServerAliveInterval 15' "${S}" && ok_ssh=false
@@ -233,30 +233,30 @@ fi
 # ── 8. INSTALL_DEFAULT=use: Enter picks u; no terminal still keeps ──────────
 new_home default; seed_user_files
 mkdir -p "${XDG_DATA_HOME}/workbench"; printf 'INSTALL_DEFAULT=use\n' > "${XDG_DATA_HOME}/workbench/files.conf"
-run_tty '\ny\n' add choice "${URL}" --private
+run_tty '\ny\n' add choice "${URL}" --private --accept-third-party
 grep -q "\[u\] use workbench's (default)" "${OUT}" && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
     && ok "INSTALL_DEFAULT=use: Enter picks use" || { fail "Enter with default use"; cat "${OUT}"; }
 new_home default2; seed_user_files
 mkdir -p "${XDG_DATA_HOME}/workbench"; printf 'INSTALL_DEFAULT=use\n' > "${XDG_DATA_HOME}/workbench/files.conf"
-run_notty add choice "${URL}" --private
+run_notty add choice "${URL}" --private --accept-third-party
 [[ "$(git config --file "${HOME}/.gitconfig" --get core.editor)" == "nano" ]] \
     && ok "INSTALL_DEFAULT=use: with no terminal it still keeps" || { fail "no-tty with default use"; cat "${OUT}"; }
 
 # ── 9. --keep-files --use-files: usage error, nothing changed ──────────────
 new_home both; seed_user_files
 snapshot > "${WORK}/before-both"
-run_notty add choice "${URL}" --private --keep-files --use-files
+run_notty add choice "${URL}" --private --accept-third-party --keep-files --use-files
 [[ "${rc}" -eq 2 && ! -d "${XDG_DATA_HOME}/workbench/modules/choice" ]] && snapshot | cmp -s - "${WORK}/before-both" \
     && ok "--keep-files with --use-files: usage error, nothing registered or changed" || { fail "both flags (rc ${rc})"; cat "${OUT}"; }
 
 new_home keepflag; seed_user_files
 cp "${HOME}/.config/starship.toml" "${WORK}/s0"
-run_tty 'u\ny\n' add choice "${URL}" --private --keep-files
+run_tty 'u\ny\n' add choice "${URL}" --private --accept-third-party --keep-files
 ! asked && grep -q 'workbench choice/gitconfig' "${HOME}/.gitconfig" && cmp -s "${HOME}/.config/starship.toml" "${WORK}/s0" \
     && ok "--keep-files: no question even with a terminal; keep" || { fail "--keep-files"; cat "${OUT}"; }
 
 new_home useflag; seed_user_files
-run_notty add choice "${URL}" --private --use-files --yes
+run_notty add choice "${URL}" --private --accept-third-party --use-files --yes
 [[ "${rc}" -eq 0 ]] && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
     && [[ "$(git config --file "${HOME}/.gitconfig" --get user.name)" == "Fixture" ]] \
     && ok "--use-files --yes: no questions, workbench's files, your identity kept" || { fail "--use-files --yes (rc ${rc})"; cat "${OUT}"; }

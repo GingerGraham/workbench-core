@@ -102,8 +102,8 @@ MANIFEST
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-workbench_cmd_add comp-mod-a "${BARE_A}" --private >/tmp/wb-completion-args-add-a.log 2>&1
-workbench_cmd_add comp-mod-b "${BARE_B}" --private >/tmp/wb-completion-args-add-b.log 2>&1
+workbench_cmd_add comp-mod-a "${BARE_A}" --private --accept-third-party >/tmp/wb-completion-args-add-a.log 2>&1
+workbench_cmd_add comp-mod-b "${BARE_B}" --private --accept-third-party >/tmp/wb-completion-args-add-b.log 2>&1
 
 REG_BEFORE="$(_wb_cmd_complete registered-modules | sort)"
 if grep -qx "comp-mod-a" <<< "${REG_BEFORE}" && grep -qx "comp-mod-b" <<< "${REG_BEFORE}"; then
@@ -193,7 +193,7 @@ MANIFEST
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add comp-mod-c "${BARE_C}" --private >/tmp/wb-completion-args-add-c.log 2>&1
+workbench_cmd_add comp-mod-c "${BARE_C}" --private --accept-third-party >/tmp/wb-completion-args-add-c.log 2>&1
 
 TOOLS_OUT2="$(_wb_cmd_complete tools 2>/dev/null | sort -u)"
 if ! grep -qxE 'all|list|install|upgrade|status' <<< "${TOOLS_OUT2}"; then

@@ -660,6 +660,8 @@ Exit non-zero on failure. The failure is logged, but never fails the update of y
 
 A hook must not write the user's files. See [Deploying files](#deploying-files).
 
+**Official modules and others are treated differently.** A module that isn't in workbench's own list is added only after the user answers a question that lists what it adds, and its updates wait until the user names it. If a release adds a hook, a service, an installer, a config layer, settings or a deployed file that the previous release didn't have, `wb update <name>` lists the addition and asks. Without a terminal, `wb add` needs `--accept-third-party`. Users can run `wb trust <name>` to have a module update by itself.
+
 **A new or changed hook waits for the user's approval.** Background updates only run a hook at a version the user has already approved on that machine. A hook that's new or has changed is left waiting until the user next runs `wb update`, `wb add` or `wb track` in a terminal, which asks. So if you change a `run_on: changed` hook in a release, don't expect it to run everywhere straight away.
 
 ## Running a background service

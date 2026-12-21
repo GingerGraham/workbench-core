@@ -59,7 +59,7 @@ git -C "${SRC}" branch -qM main
 git -C "${SRC}" tag v1.0.0
 git -C "${SRC}" push -q origin main v1.0.0
 
-wb add paused "${BARE}" --private --yes
+wb add paused "${BARE}" --private --accept-third-party --yes
 [[ "${rc}" -eq 0 ]] && ok "fixture module added" || { fail "wb add (rc ${rc})"; cat "${OUT}"; }
 
 wb sync disable paused

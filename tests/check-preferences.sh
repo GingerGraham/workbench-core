@@ -165,7 +165,7 @@ blocks_stripped() { awk '/^[#"] >>> workbench /{i=1} !i{print} /^[#"] <<< workbe
 
 # ── 1. fresh HOME, a terminal, Enter: the tool's own defaults ───────────────
 new_home enter
-run_tty '\n' add pref "${PREF}" --private
+run_tty '\n' add pref "${PREF}" --private --accept-third-party
 [[ ! -e "${HOME}/.vimrc" && "$(policy pref vimrc)" == "vimrc|skip" && -z "$(pending pref)" ]] \
     && ok "Enter: no ~/.vimrc, policy vimrc|skip, nothing pending" || { fail "Enter keeps the tool's defaults (rc ${rc})"; cat "${OUT}"; }
 grep -q '>>> workbench pref/gitconfig under >>>' "${HOME}/.gitconfig" 2>/dev/null \
@@ -173,7 +173,7 @@ grep -q '>>> workbench pref/gitconfig under >>>' "${HOME}/.gitconfig" 2>/dev/nul
 
 # ── 2. u: the file is created with the block, no confirmation ───────────────
 new_home use
-run_tty 'u\n' add pref "${PREF}" --private
+run_tty 'u\n' add pref "${PREF}" --private --accept-third-party
 [[ -f "${HOME}/.vimrc" && "$(policy pref vimrc)" == "vimrc|managed" ]] \
     && grep -q '>>> workbench pref/vimrc under >>>' "${HOME}/.vimrc" && grep -q 'defaults.vim' "${HOME}/.vimrc" \
     && ok "u: ~/.vimrc holds the block and the defaults.vim lines; policy vimrc|managed" || { fail "u creates the file (rc ${rc})"; cat "${OUT}"; cat "${HOME}/.vimrc" 2>/dev/null; }
@@ -182,14 +182,14 @@ run_tty 'u\n' add pref "${PREF}" --private
 
 # ── 3. the question shows every summary line ────────────────────────────────
 new_home summary
-run_tty 'q\n' add pref "${PREF}" --private
+run_tty 'q\n' add pref "${PREF}" --private --accept-third-party
 grep -q 'line numbers, absolute and relative' "${OUT}" && grep -q 'mouse on' "${OUT}" && asked \
     && ok "the question lists the layer's summary" || { fail "summary in the question"; cat "${OUT}"; }
 [[ ! -e "${HOME}/.vimrc" ]] && ok "q: nothing created" || fail "q created ~/.vimrc"
 
 # ── 4. c, d, then k ─────────────────────────────────────────────────────────
 new_home choose
-run_tty 'c\nd\nk\n' add pref "${PREF}" --private
+run_tty 'c\nd\nk\n' add pref "${PREF}" --private --accept-third-party
 grep -q 'You have none' "${OUT}" && grep -q 'set mouse=a' "${OUT}" && [[ "$(grep -c 'add workbench.s defaults' "${OUT}")" -ge 2 ]] \
     && ok "c, d: the summary and the module's file, then the same question again" || { fail "d on a stock row"; cat "${OUT}"; }
 [[ ! -e "${HOME}/.vimrc" && "$(policy pref vimrc)" == "vimrc|skip" ]] \
@@ -197,7 +197,7 @@ grep -q 'You have none' "${OUT}" && grep -q 'set mouse=a' "${OUT}" && [[ "$(grep
 
 # ── 5. no terminal, no flag: undecided, then resolve ────────────────────────
 new_home notty
-run_notty add pref "${PREF}" --private
+run_notty add pref "${PREF}" --private --accept-third-party
 [[ ! -e "${HOME}/.vimrc" && -z "$(policy pref vimrc)" && "$(pending pref)" == "~/.vimrc#under|undecided" ]] \
     && ok "no terminal: no file, no policy row, files.pending lists ~/.vimrc#under|undecided" || { fail "no terminal (rc ${rc}): pending '$(pending pref)'"; cat "${OUT}"; }
 run_notty files status
@@ -209,11 +209,11 @@ run_notty files resolve pref vimrc use --yes
 
 # ── 6. --keep-files and --use-files --yes ───────────────────────────────────
 new_home keepflag
-run_notty add pref "${PREF}" --private --keep-files
+run_notty add pref "${PREF}" --private --accept-third-party --keep-files
 [[ ! -e "${HOME}/.vimrc" && "$(policy pref vimrc)" == "vimrc|skip" ]] \
     && ok "--keep-files: policy skip, no file" || { fail "--keep-files (rc ${rc})"; cat "${OUT}"; }
 new_home useflag
-run_notty add pref "${PREF}" --private --use-files --yes
+run_notty add pref "${PREF}" --private --accept-third-party --use-files --yes
 [[ -f "${HOME}/.vimrc" && "$(policy pref vimrc)" == "vimrc|managed" ]] \
     && ! grep -q 'backed up first\|Use workbench.s version' "${OUT}" \
     && ok "--use-files --yes: the file is created, no confirmation output for it" || { fail "--use-files (rc ${rc})"; cat "${OUT}"; }
@@ -224,8 +224,11 @@ printf 'set -g mouse off\n' > "${HOME}/.tmux.conf"
 cp "${HOME}/.tmux.conf" "${WORK}/t0"
 # Quitting leaves a module registered but staged; the next 'wb update' asks
 # once for every staged module together.
-run_tty 'q\n' add pref "${PREF}" --private
-run_tty 'q\n' add tmx "${TMX}" --private
+run_tty 'q\n' add pref "${PREF}" --private --accept-third-party
+run_tty 'q\n' add tmx "${TMX}" --private --accept-third-party
+# A bare 'wb update' only visits modules that update themselves.
+run_notty trust pref --yes
+run_notty trust tmx --yes
 run_tty 'k\n' update
 [[ "$(times_asked)" -eq 1 ]] && grep -q 'These modules would touch config you already have' "${OUT}" && grep -q 'mouse on' "${OUT}" \
     && ok "mixed: your tmux.conf and a missing vimrc share one question" || { fail "mixed question (asked $(times_asked)x, rc ${rc})"; cat "${OUT}"; }
@@ -235,7 +238,8 @@ blocks_stripped "${HOME}/.tmux.conf" | cmp -s - "${WORK}/t0" && grep -q 'workben
 
 # ── 8. timer path: a later release adds a preference layer ──────────────────
 new_home later
-run_notty add later "${LATER}" --private
+run_notty add later "${LATER}" --private --accept-third-party
+run_notty trust later --yes
 (
     export HOME="${WORK}/buildhome"
     cd "${FX}/later-src" || exit 1
@@ -262,7 +266,7 @@ run_notty update later
 
 # ── 9. review: a block core added without asking, on an older host ──────────
 new_home review
-run_notty add pref "${PREF}" --private --use-files --yes
+run_notty add pref "${PREF}" --private --accept-third-party --use-files --yes
 run_notty files policy pref vimrc default
 cp "${HOME}/.vimrc" "${WORK}/v0"
 [[ "$(pending pref)" == "~/.vimrc#under|review" ]] \
@@ -281,7 +285,7 @@ run_notty update pref
 
 # ── 10. no review once the user has added lines ─────────────────────────────
 new_home edited
-run_notty add pref "${PREF}" --private --use-files --yes
+run_notty add pref "${PREF}" --private --accept-third-party --use-files --yes
 run_notty files policy pref vimrc default
 printf 'set nonumber\n' >> "${HOME}/.vimrc"
 run_notty files status
@@ -290,7 +294,7 @@ run_notty files status
 
 # ── 11. policy default after skip with no file: undecided again ─────────────
 new_home again
-run_notty add pref "${PREF}" --private --keep-files
+run_notty add pref "${PREF}" --private --accept-third-party --keep-files
 run_notty files policy pref vimrc default
 [[ ! -e "${HOME}/.vimrc" && "$(pending pref)" == "~/.vimrc#under|undecided" ]] \
     && ok "policy default after skip: undecided again" || { fail "policy default (rc ${rc}): pending '$(pending pref)'"; cat "${OUT}"; }
@@ -298,13 +302,13 @@ run_notty files policy pref vimrc default
 # ── 12. a symlinked ~/.vimrc stays 'linked' ─────────────────────────────────
 new_home linked
 mkdir -p "${HOME}/dotfiles"; printf 'set nu\n' > "${HOME}/dotfiles/vimrc"; ln -s "${HOME}/dotfiles/vimrc" "${HOME}/.vimrc"
-run_notty add pref "${PREF}" --private
+run_notty add pref "${PREF}" --private --accept-third-party
 [[ "$(pending pref)" == "~/.vimrc#under|linked" ]] \
     && ok "symlinked ~/.vimrc: listed once, as linked" || { fail "symlink (rc ${rc}): pending '$(pending pref)'"; cat "${OUT}"; }
 
 # ── 13. an interactive 'wb update' offers the choice ────────────────────────
 new_home update
-run_notty add pref "${PREF}" --private
+run_notty add pref "${PREF}" --private --accept-third-party
 run_tty 'l\n' update pref
 grep -q 'line numbers, absolute and relative' "${OUT}" && grep -q "You have no config of your own here" "${OUT}" \
     && [[ "$(pending pref)" == "~/.vimrc#under|undecided" && ! -e "${HOME}/.vimrc" ]] \

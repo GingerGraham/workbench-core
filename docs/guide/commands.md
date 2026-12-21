@@ -28,9 +28,11 @@ The columns:
 |---|---|
 | `MODE` | What the module follows: `latest`, a `tag`, a `branch` or a `commit`. |
 | `REF` | The tag, branch or commit it's on. |
-| `SYNC` | `true` if the module updates. |
+| `SYNC` | `true` if the module updates by itself, `false` if you turned that off, `paused` if it comes from outside workbench and you haven't trusted it. |
 | `LOAD` | `true` if its shell functions and aliases load. |
 | `HOOKS_PENDING` | `true` if a setup step is waiting for your approval. Run `wb update <name>` to review it. |
+
+A module whose `SYNC` reads `paused` has a line under it saying why and how to change it. A module with a newer version waiting for you has a line naming that version.
 
 When a file is waiting on your decision, a line says how many. `wb files status` lists them.
 
@@ -48,6 +50,8 @@ wb update shell      # one module
 Your own edits to config files are never overwritten. If something needs your decision, `wb update` asks.
 
 Modules with updates turned off (`wb sync disable`) are skipped by a bare `wb update`, but `wb update <name>` still updates them.
+
+The same goes for modules that come from outside workbench and that you haven't trusted (see [`wb trust`](#wb-trust)). A bare `wb update` doesn't touch them. It checks whether a newer version exists and says so. `wb update <name>` fetches it. If the new version adds something the old one didn't have, such as a setup step, a service, an installer or a config block, `wb update <name>` lists it and asks first.
 
 Core is always updated first. If a new core release arrived, that release updates the rest of your modules, so a module that needs it moves on in the same run.
 
@@ -112,6 +116,8 @@ wb install --yes                                     # install any missing tools
 
 If tools workbench needs are missing, `wb install` lists them with their packages and the install command, and asks before installing them. `--yes` answers yes to that question and to the `--use-files` confirmation.
 
+`--accept-third-party` answers the question `wb add` asks about a module that isn't one of workbench's own, for a bundle that includes one. Without a terminal it is required.
+
 `--use-files` backs up your existing config before replacing it. Add `--follow` to keep those files following their module even after you edit them; your edits are backed up each time.
 
 ### `wb apply`
@@ -166,6 +172,8 @@ wb add awsconfd https://github.com/you/awsconfd.git  # from your own repository
 wb add awsconfd git@github.com:you/awsconfd.git --private   # a private repository
 ```
 
+A module from your own repository isn't a workbench module, so `wb add` shows what the module adds and where to read it, and asks once before adding it. The default is no. Without a terminal it refuses unless you pass `--accept-third-party`. Updates for it then wait until you name it; see [`wb trust`](#wb-trust).
+
 If the module would touch config you already have, `wb add` asks first. See [If you already have config files](getting-started.md#if-you-already-have-config-files).
 
 Useful options:
@@ -178,6 +186,7 @@ Useful options:
 | `--private` | The repository is private. Workbench creates a deploy key for it. |
 | `--allow-hooks` | Let the module run its own setup step after each update. Off unless you allow it. |
 | `--allow-services` | Let the module install the background services it declares. Off unless you allow it. See [`wb services`](#wb-services). |
+| `--accept-third-party` | Add a module that isn't one of workbench's own without the question. Needed without a terminal. |
 | `--fork` | Register a fork of an official module under its official name. Without it, a name such as `git` only goes with its own repository. |
 
 Adding back a module you removed doesn't need its URL again. Workbench shows the version you were on and the latest release, and asks which you want. `--latest` or `--keep-version` answers in advance.
@@ -196,6 +205,21 @@ wb remove cloud --restore    # stop using it, and put back what it replaced
 If the module installed background services, they're removed too, so nothing keeps running for a module you no longer use. Adding it back installs them again without asking.
 
 To remove workbench itself, use [`wb uninstall`](#wb-uninstall).
+
+### `wb trust`
+
+Lists where each module comes from, or lets one from outside workbench update by itself.
+
+```sh
+wb trust                     # every module, and where it comes from
+wb trust awsconfd            # let awsconfd update by itself; asks first
+wb trust awsconfd --yes      # no question (needed without a terminal)
+wb trust --revoke awsconfd   # back to updating only when you name it
+```
+
+Modules come from one of three places. `official` modules are the ones in the [modules and bundles list](modules-and-bundles.md). `trusted` modules are from a repository you said you trust. Everything else is `third-party`.
+
+Updates for a third-party module wait until you run `wb update <name>`. Trusting a module lets its repository's new versions install with a plain `wb update` and the background updates, and run in your shell without review, so trust only a repository you control or whose owner you would give your login to. Trust belongs to the repository: if the module's URL changes, it goes back to third-party.
 
 ### `wb revert`
 

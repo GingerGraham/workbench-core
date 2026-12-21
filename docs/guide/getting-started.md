@@ -125,6 +125,8 @@ To add a module from your own repository, give a name and the repository URL:
 wb add awsconfd https://github.com/you/awsconfd.git
 ```
 
+A module from your own repository isn't one of workbench's, so `wb add` first shows what the module adds, links to its code and asks once whether to add it. The default is no. Once added, it updates only when you name it, with `wb update awsconfd`. To have it update by itself, run `wb trust awsconfd`; see [`wb trust`](commands.md#wb-trust). Without a terminal, `wb add` needs `--accept-third-party`.
+
 For a private repository, add `--private`:
 
 ```sh

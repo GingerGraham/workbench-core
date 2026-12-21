@@ -589,7 +589,7 @@ rm -rf "${EREPO}"; git init -q --bare "${EREPO}/n.git"; git clone -q "${EREPO}/n
     git add -A; git commit -qm v1; git branch -M main; git push -q origin main; git tag v1.0.0; git push -q origin v1.0.0
 )
 _wb_require modules/add.sh
-workbench_cmd_add e2e-nvim "${EREPO}/n.git" --private >>"${LOG}" 2>&1
+workbench_cmd_add e2e-nvim "${EREPO}/n.git" --private --accept-third-party >>"${LOG}" 2>&1
 E_CUR_BEFORE="$(readlink "$(workbench_module_dir e2e-nvim)/current")"
 echo lock-local > "${NREAL}/lazy-lock.json"
 (

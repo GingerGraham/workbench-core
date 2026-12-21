@@ -97,6 +97,9 @@ REGISTERED=true
 SYNC_ENABLED=true
 ALLOW_HOOKS=false
 EOF
+    # The fixture repositories aren't official; trusted ones update themselves,
+    # which is what the isolation checks need (D182).
+    workbench_module_conf_set "${name}" TRUSTED_REPO "$(workbench_canonical_repo "${repo_url}")"
 }
 setup_module core latest
 setup_module widgetco "branch:my-feature"
@@ -170,6 +173,7 @@ TRACK_MODE=latest
 REGISTERED=true
 SYNC_ENABLED=true
 EOF
+workbench_module_conf_set broken-module TRUSTED_REPO "$(workbench_canonical_repo /nonexistent/path/does-not-exist.git)"
 
 # A genuinely new upstream change for "core", so workbench_sync_all has real
 # work to do for it (a bare "up to date" cycle wouldn't distinguish

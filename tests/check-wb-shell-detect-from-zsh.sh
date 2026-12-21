@@ -91,7 +91,7 @@ EOF
 # Installing the module sources its shell file, so it runs with a clean
 # environment: no stub on PATH, and no inherited shell facts.
 env -u WORKBENCH_SHELL -u WORKBENCH_PLATFORM_DETECTED -u WORKBENCH_DISTRO_ID \
-    bash "${WB}" add zshprobe-module "${bare}" --private >"${WORK}/add.log" 2>&1
+    bash "${WB}" add zshprobe-module "${bare}" --private --accept-third-party >"${WORK}/add.log" 2>&1
 
 # ── 1. The environment a zsh session hands to bin/wb. ─────────────────────
 out="$(

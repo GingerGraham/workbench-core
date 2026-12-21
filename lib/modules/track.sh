@@ -149,7 +149,11 @@ workbench_cmd_track() {
     fi
     case "${new_mode}" in
         # Following a branch with sync off defeats the purpose ('wb help track').
-        branch:*) workbench_module_conf_set "${name}" SYNC_ENABLED true ;;
+        branch:*)
+            workbench_module_conf_set "${name}" SYNC_ENABLED true
+            workbench_module_updates_itself "${name}" \
+                || log_info "wb track: '${name}' isn't an official module, so it won't follow the branch by itself — 'wb update ${name}' fetches it, 'wb trust ${name}' makes it automatic"
+            ;;
         latest)
             workbench_is_sync_enabled "${name}" \
                 || log_info "wb track: '${name}' is on the latest release, but its sync is off, so it won't update on its own — 'wb sync enable ${name}' turns that on"

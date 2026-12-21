@@ -47,9 +47,11 @@ mkdir -p "${HOME}"
 services_count="$(yq '.services // [] | length' "${MANIFEST}")"
 add_flags="--allow-hooks"
 [[ "${services_count}" -gt 0 ]] && add_flags="--allow-hooks --allow-services"
-# A fork's PR is tested against the fork, under the official name (D180).
-# For an official repository --fork changes nothing.
-add_flags="${add_flags} --fork"
+# No terminal here to answer on. --fork lets a fork's PR keep the official
+# name it is testing; --accept-third-party covers forks and modules that
+# aren't official, such as awsconfd. Neither changes anything for an official
+# repository.
+add_flags="${add_flags} --fork --accept-third-party"
 
 # 1. wb add, pointed at the RESOLVED remote -- not the catalog default --
 #    so a fork PR is tested against the fork. --allow-hooks: exercise the

@@ -66,8 +66,10 @@ deploy:
     force: true
 YAML
 release v1.0.0
-wb add demo "${BARE}" --private --yes
+wb add demo "${BARE}" --private --accept-third-party --yes
 [[ "${rc}" -eq 0 ]] && ok "fixture module added at v1.0.0" || { fail "wb add (rc ${rc})"; cat "${OUT}"; }
+# Not an official module: updates only run unasked once it is trusted.
+wb trust demo --yes
 
 printf 'conf v2\n' > "${SRC}/files/conf"
 release v1.1.0

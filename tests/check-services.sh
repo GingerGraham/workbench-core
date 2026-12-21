@@ -473,7 +473,7 @@ git -C "${SRC}" tag v1.0.0
 git -C "${SRC}" push -q origin main v1.0.0
 
 reset_stubs
-wb add svcgit "${BARE}" --private
+wb add svcgit "${BARE}" --private --accept-third-party
 { [[ "${rc}" -eq 0 ]] && ! native_exists svcgit build && [[ "$(conf svcgit ALLOW_SERVICES)" != "true" ]]; } && ok "wb add without --allow-services installs nothing" || { fail "wb add without the flag installed something"; cat "${ERR}"; }
 wb services list
 grep -Eq '^svcgit +build +not enabled ' "${OUT}" && ok "wb services list: 'not enabled' before it is allowed" || { fail "wb services list before enabling"; cat "${OUT}"; }
@@ -502,7 +502,7 @@ wb add svcgit --allow-services
 
 # A fresh 'wb add --allow-services': the staged first sync installs nothing, the
 # deploy sync that follows approves what the module declares and installs it.
-wb add svcgit2 "${BARE}" --private --allow-services
+wb add svcgit2 "${BARE}" --private --accept-third-party --allow-services
 { [[ "${rc}" -eq 0 ]] && native_exists svcgit2 build && [[ -n "$(conf svcgit2 SERVICES_APPROVED_DIGEST)" ]]; } && ok "wb add --allow-services on a new module installs and approves in one command" || { fail "fresh wb add --allow-services"; cat "${ERR}"; }
 wb remove svcgit2
 

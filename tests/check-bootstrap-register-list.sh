@@ -175,7 +175,7 @@ EOF
 # modules/add.sh is lazy-loaded now (docs/decisions-log.md D65) — require
 # it explicitly before calling workbench_cmd_add directly.
 _wb_require modules/add.sh
-workbench_cmd_add widget "${BARE}" --private >/tmp/wb-bootstrap-reglist-add.log 2>&1
+workbench_cmd_add widget "${BARE}" --private --accept-third-party >/tmp/wb-bootstrap-reglist-add.log 2>&1
 WIDGET_REGLIST="${XDG_DATA_HOME}/workbench/modules/widget/register.list"
 
 # Simulate the same class of gap for a synthetic module: content is
@@ -230,7 +230,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-workbench_cmd_add gadget "${GADGET_BARE}" --private >/tmp/wb-bootstrap-reglist-add-gadget.log 2>&1
+workbench_cmd_add gadget "${GADGET_BARE}" --private --accept-third-party >/tmp/wb-bootstrap-reglist-add-gadget.log 2>&1
 GADGET_INSTLIST="${XDG_DATA_HOME}/workbench/modules/gadget/installers.list"
 
 _wb_cmd_apply >/tmp/wb-bootstrap-reglist-apply-gadget.log 2>&1
@@ -300,7 +300,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-workbench_cmd_add hybrid "${HYBRID_BARE}" --private >/tmp/wb-bootstrap-reglist-add-hybrid.log 2>&1
+workbench_cmd_add hybrid "${HYBRID_BARE}" --private --accept-third-party >/tmp/wb-bootstrap-reglist-add-hybrid.log 2>&1
 HYBRID_REGLIST="${XDG_DATA_HOME}/workbench/modules/hybrid/register.list"
 HYBRID_INSTLIST="${XDG_DATA_HOME}/workbench/modules/hybrid/installers.list"
 

@@ -74,7 +74,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add plain-mod "${BARE_PLAIN}" --private >/tmp/wb-module-info-add-plain.log 2>&1
+workbench_cmd_add plain-mod "${BARE_PLAIN}" --private --accept-third-party >/tmp/wb-module-info-add-plain.log 2>&1
 
 # ── 2. info on a module with no info: block still prints core-tracked facts,
 #    and shows "not published yet" for description. ─────────────────────────
@@ -121,7 +121,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add info-mod "${BARE_INFO}" --private >/tmp/wb-module-info-add-info.log 2>&1
+workbench_cmd_add info-mod "${BARE_INFO}" --private --accept-third-party >/tmp/wb-module-info-add-info.log 2>&1
 
 # ── 3. info.description is shown even with no core_api declared at all —
 #    info: is read independently of the register: core_api gate. ───────────
@@ -167,7 +167,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add readme-mod "${BARE_README}" --private >/tmp/wb-module-info-add-readme.log 2>&1
+workbench_cmd_add readme-mod "${BARE_README}" --private --accept-third-party >/tmp/wb-module-info-add-readme.log 2>&1
 
 # ── 5. docs on a module with no HELP.md but a README.md falls back to it. ──
 DOCS_README="$(_wb_cmd_module_docs readme-mod 2>&1)"
@@ -286,7 +286,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add pref-mod "${BARE_PREF}" --private >/tmp/wb-module-info-add-pref.log 2>&1
+workbench_cmd_add pref-mod "${BARE_PREF}" --private --accept-third-party >/tmp/wb-module-info-add-pref.log 2>&1
 INFO_PREF="$(_wb_cmd_module_info pref-mod 2>&1)"
 if grep -q "Asks before adding defaults (where you have no config):" <<< "${INFO_PREF}" \
     && grep -qE '^  vimrc +line numbers, absolute and relative$' <<< "${INFO_PREF}" \

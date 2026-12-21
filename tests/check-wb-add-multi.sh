@@ -102,7 +102,7 @@ run_notty() {
 
 # ── 1-3. two names: both registered and deployed, with a summary. ──────────
 new_home two
-run_notty add m-one m-two
+run_notty add m-one m-two --accept-third-party
 [[ "${rc}" -eq 0 ]] && registered m-one && registered m-two \
     && ok "add m-one m-two: both registered, exit 0" \
     || { fail "add m-one m-two (rc ${rc})"; cat "${OUT}"; }
@@ -114,14 +114,14 @@ grep -q 'wb add: registered: m-one m-two' "${OUT}" \
     || { fail "add m-one m-two: no summary"; cat "${OUT}"; }
 
 # ── 4. already-registered names are reported, the rest still added. ────────
-run_notty add m-two m-three
+run_notty add m-two m-three --accept-third-party
 [[ "${rc}" -eq 0 ]] && registered m-three && grep -q 'wb add: already registered: m-two' "${OUT}" \
     && ok "add m-two m-three: m-three added, m-two reported as already registered" \
     || { fail "add m-two m-three (rc ${rc})"; cat "${OUT}"; }
 
 # ── 5-6. an unknown name, or a bundle name, registers nothing. ─────────────
 new_home unknown
-run_notty add m-one no-such-module pair m-two
+run_notty add m-one no-such-module pair m-two --accept-third-party
 [[ "${rc}" -eq 2 ]] && none_registered \
     && ok "add with an unknown name and a bundle name: exit 2, nothing registered" \
     || { fail "add with unknown names (rc ${rc})"; cat "${OUT}"; }
@@ -135,7 +135,7 @@ run_notty add m-one m-two "${WORK}/m-one.git"
 [[ "${rc}" -eq 2 ]] && none_registered && grep -q 'a url applies to one module' "${OUT}" \
     && ok "add m-one m-two <url>: refused, nothing registered" \
     || { fail "add with a url and two names (rc ${rc})"; cat "${OUT}"; }
-run_notty add m-one m-two --private
+run_notty add m-one m-two --private --accept-third-party
 [[ "${rc}" -eq 2 ]] && none_registered && grep -q -- '--private goes with a url' "${OUT}" \
     && ok "add m-one m-two --private: refused, nothing registered" \
     || { fail "add two names --private (rc ${rc})"; cat "${OUT}"; }
@@ -145,7 +145,7 @@ run_notty add m-one m-two --allow-hooks
     || { fail "add two names --allow-hooks (rc ${rc})"; cat "${OUT}"; }
 
 # ── 10. the single-name url form is unchanged. ─────────────────────────────
-run_notty add solo "${WORK}/m-three.git" --private
+run_notty add solo "${WORK}/m-three.git" --private --accept-third-party
 [[ "${rc}" -eq 0 ]] && registered solo \
     && ok "add solo <url> --private: the single-module url form still works" \
     || { fail "add solo <url> (rc ${rc})"; cat "${OUT}"; }
@@ -159,7 +159,7 @@ run_notty add pair
 # ── 12. --skip-layer applies to each named module. ─────────────────────────
 new_home skip
 printf 'set -g mouse off\n' > "${HOME}/.tmux.conf"
-run_notty add m-one m-two --skip-layer tmux.conf
+run_notty add m-one m-two --skip-layer tmux.conf --accept-third-party
 [[ "${rc}" -eq 0 ]] && registered m-one && registered m-two \
     && ! grep -q 'workbench' "${HOME}/.tmux.conf" && ! deployed m-one && ! deployed m-two \
     && ok "add m-one m-two --skip-layer tmux.conf: neither module wrote a block" \
@@ -179,7 +179,7 @@ ${setsid_cmd} bash -c '
     source "${wb_path}" >/dev/null 2>&1
     workbench_missing_shell_prereqs() { :; }
     _wb_prereq_run() { echo "TEST: prerequisite install attempted" >&2; return 1; }
-    _wb_cmd_install --bundle pair
+    _wb_cmd_install --bundle pair --accept-third-party
 ' _ "${WB}" </dev/null >"${OUT}" 2>&1 || rc=$?
 [[ "${rc}" -eq 0 ]] && registered m-one && registered m-two \
     && deployed m-one && deployed m-two \
@@ -193,7 +193,7 @@ if command -v script &>/dev/null; then
     printf 'set -g mouse off\n' > "${HOME}/.tmux.conf"
     done_flag="${WORK}/pty.done"
     rm -f "${done_flag}"
-    cmd="echo | $(printf '%q ' bash "${WB}" add m-one m-two); rc=\$?; touch $(printf '%q' "${done_flag}"); exit \${rc}"
+    cmd="echo | $(printf '%q ' bash "${WB}" add m-one m-two --accept-third-party); rc=\$?; touch $(printf '%q' "${done_flag}"); exit \${rc}"
     rc=0
     n=0
     {

@@ -1057,6 +1057,51 @@ if [[ $- == *i* ]] && command -v workbench_modules_dir &>/dev/null; then
     unset _wb_pending_count _wb_pending_file _wb_pending_files
 fi
 
+# ── Modules whose updates were paused by an upgrade (D182) ───────────────────
+# Said once: the file is removed as it is read.
+_wb_paused_file="${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/paused.notice"
+if [[ $- == *i* && -s "${_wb_paused_file}" ]]; then
+    _wb_paused_names="$(tr '\n' ' ' < "${_wb_paused_file}")"
+    rm -f "${_wb_paused_file}"
+    log_warn "workbench: updates are now paused for: ${_wb_paused_names% }"
+    log_warn "  You added these from somewhere other than workbench. They keep working as they are, and update only when you name them: 'wb update <name>'."
+    log_warn "  'wb trust <name>' puts automatic updates back. 'wb status' shows each one."
+    unset _wb_paused_names
+fi
+unset _wb_paused_file
+
+# ── Updates waiting for a name (D182) ────────────────────────────────────────
+# At most once a day, interactive shells only, and only from what the last
+# 'wb update' or scheduled sync recorded: nothing here uses the network.
+if [[ $- == *i* ]] && command -v workbench_modules_dir &>/dev/null; then
+    _wb_update_names=""
+    # nullglob, as above: zsh's default `nomatch` would otherwise print an
+    # error on every start if the modules directory were empty (D89).
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+        setopt nullglob
+    else
+        shopt -s nullglob
+    fi
+    for _wb_update_dir in "$(workbench_modules_dir)"/*/; do
+        [[ -s "${_wb_update_dir}update.available" ]] || continue
+        _wb_update_dir="${_wb_update_dir%/}"
+        _wb_update_names="${_wb_update_names} ${_wb_update_dir##*/}"
+    done
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+        unsetopt nullglob
+    else
+        shopt -u nullglob
+    fi
+    if [[ -n "${_wb_update_names}" ]]; then
+        _wb_update_stamp="${XDG_CACHE_HOME:-${HOME}/.cache}/workbench/update-notice.stamp"
+        if [[ -z "$(find "${_wb_update_stamp}" -mmin -1440 2>/dev/null)" ]]; then
+            log_info "workbench: updates available for${_wb_update_names} — 'wb status' has the details"
+            mkdir -p "${_wb_update_stamp%/*}" 2>/dev/null && : > "${_wb_update_stamp}"
+        fi
+    fi
+    unset _wb_update_names _wb_update_dir _wb_update_stamp
+fi
+
 # ── Alias clashes (docs/decisions-log.md D124) ───────────────────────────────
 # A module's alias is not defined when the name is already an alias or a
 # function (workbench_alias_define, lib/core/functions.sh). Every tier,

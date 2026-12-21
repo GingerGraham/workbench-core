@@ -48,11 +48,19 @@ ${XDG_DATA_HOME:-~/.local/share}/workbench/modules/<name>/
 ├── files.forms        linked entries the user chose to have managed as copies (D81)
 ├── files.displaced    user files moved aside by 'wb files use' (D81)
 ├── files.pending      targets waiting on a decision (D81; absent when none)
+├── update.available   `<tag>|<sha>` of a newer version of a module that doesn't update itself; written by the last bare `wb update` or scheduled sync, removed when the module is updated (D182)
 ├── sums/<snapshot>    checksums recorded when each snapshot was fetched (D81)
 └── services/          only for a module with `services:` (D137)
     ├── approved.list  the service lines the user last approved, for showing what changed
     └── <service>.log  macOS only: the launchd agent's stdout and stderr
 ```
+
+Beside the module directories, `${XDG_DATA_HOME:-~/.local/share}/workbench/paused.notice`
+lists, one name per line, modules whose updates an upgrade paused (D182). The
+next interactive shell prints it once and deletes it. The once-a-day
+"updates available" notice is stamped by
+`${XDG_CACHE_HOME:-~/.cache}/workbench/update-notice.stamp`, whose age is the
+only state it keeps.
 
 `<name>` = the module's registration name (its catalog/`wb add` name).
 Core occupies `<name> = core` — no special-cased shape (principle 4).
@@ -89,6 +97,9 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 | `SERVICES_INSTALLED` | Space-separated unit base names (`workbench--<module>--<service>`) or launchd labels (`com.workbench.<module>.<service>`) core wrote and still owns | — |
 | `PENDING_SHA` | A newly-resolved `latest` release currently held in cooldown, not yet adopted (docs/decisions-log.md D77) | — |
 | `PENDING_SINCE` | Unix epoch seconds this host first saw `PENDING_SHA` — measured against `RELEASE_COOLDOWN_DAYS` | — |
+| `TRUSTED_REPO` | Canonical `host/path` of a repository the user trusted with `wb trust <name>`. The module counts as trusted only while its `REPO_URL` canonicalises to this value, so a changed url is third-party again (docs/decisions-log.md D182) | — |
+| `ACCEPT_PENDING` | `true` from when `wb add` registers a module that isn't official until somebody says yes to it (the add question, `--accept-third-party` or `wb trust`). While it is `true` the module is never installed: `wb update <name>` asks first, and without a terminal refuses (docs/decisions-log.md D182) | — |
+| `PAUSE_NOTED` | `true` once the user has been told this module's updates are paused: set by `wb add` for a module added from elsewhere, and by the first command that finds an older install's third-party module (D182) | — |
 | `HELD_VERSION` | `<tag>\|<refused sha>\|<why>` — a newer version this host refused, and why; the module stays on its current commit and `wb status` shows it. Written by `_wb_engine_hold_version`, cleared when the tag points back at the deployed commit or a version is adopted (docs/decisions-log.md D180) | — |
 | `HELD_CORE_API` | The `core_api` range of a fetched release this host's Core API doesn't satisfy; the module stays on its current release until core is updated, and `wb status` shows it. Cleared when a release is adopted (docs/decisions-log.md D91) | — |
 
