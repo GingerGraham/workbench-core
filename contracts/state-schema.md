@@ -89,6 +89,7 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 | `SERVICES_INSTALLED` | Space-separated unit base names (`workbench--<module>--<service>`) or launchd labels (`com.workbench.<module>.<service>`) core wrote and still owns | — |
 | `PENDING_SHA` | A newly-resolved `latest` release currently held in cooldown, not yet adopted (docs/decisions-log.md D77) | — |
 | `PENDING_SINCE` | Unix epoch seconds this host first saw `PENDING_SHA` — measured against `RELEASE_COOLDOWN_DAYS` | — |
+| `HELD_VERSION` | `<tag>\|<refused sha>\|<why>` — a newer version this host refused, and why; the module stays on its current commit and `wb status` shows it. Written by `_wb_engine_hold_version`, cleared when the tag points back at the deployed commit or a version is adopted (docs/decisions-log.md D180) | — |
 | `HELD_CORE_API` | The `core_api` range of a fetched release this host's Core API doesn't satisfy; the module stays on its current release until core is updated, and `wb status` shows it. Cleared when a release is adopted (docs/decisions-log.md D91) | — |
 
 ### `scheduler.conf`
@@ -111,7 +112,7 @@ ${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/adoption.log
 
 Append-only, tab-separated, one line per event, never rotated (≈120
 bytes/line): `<utc-iso8601>\t<event>\t<module>\t<old_sha>\t<new_sha>\t<ref>\t<reason>`.
-`<event>` is one of `adopt`, `cooldown-start`, `hook-run`, `hook-failed`,
+`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `hook-run`, `hook-failed`,
 `hook-deferred`, `services-approved`, `services-deferred` (the last two carry
 the old and new definition digests in the sha columns, D137). Written by `_wb_adoption_log_event`
 (`lib/sync/engine.sh`) — a local record of what this host adopted and ran,

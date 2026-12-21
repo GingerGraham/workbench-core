@@ -109,3 +109,23 @@ workbench_catalog_list_bundles() {
         printf '%s\n' "${n}"
     done < "${file}"
 }
+
+# workbench_catalog_shipped_url <name>
+# The url core itself ships for <name>, or nothing (exit 1). Reads only
+# core's own modules.list, never the user's override: this answers "is that
+# name one of workbench's", which a local file must not be able to change.
+workbench_catalog_shipped_url() {
+    local name="$1" n u p
+    if [[ "${name}" == "core" ]]; then
+        printf 'https://github.com/GingerGraham/workbench-core.git\n'
+        return 0
+    fi
+    while IFS='|' read -r n u p; do
+        [[ -z "${n}" || "${n}" == \#* ]] && continue
+        if [[ "${n}" == "${name}" ]]; then
+            printf '%s\n' "${u}"
+            return 0
+        fi
+    done < "${_wb_catalog_lib_dir}/modules.list"
+    return 1
+}

@@ -59,6 +59,20 @@ A group headed "module gave no reason" means the module says the function isn't 
 - Check `SYNC` in `wb status`. If it's `false`, a bare `wb update` skips the module. Run `wb update <name>`, or `wb sync enable <name>`.
 - GitHub limits release lookups to 60 an hour per IP address. If you hit that, the log says so, and the next update works once the hour is up. On a shared connection, set `WORKBENCH_GITHUB_TOKEN`; see [Behind a shared IP address](getting-started.md#behind-a-shared-ip-address).
 
+## A module says its tag "has moved upstream"
+
+The log says `tag v1.2.0 has moved upstream`, and `wb status` shows the module as `held`.
+
+A release tag should name one commit for good. This one now names a different commit from the one this host installed, so workbench refused it. The module stays on the version it has, which works as before. Staying put is the safe default.
+
+Ask the module's author why the tag moved. If you accept the change, pin the new commit, which the log prints:
+
+```bash
+wb track <name> --commit <sha>
+```
+
+Run `wb track <name> --latest` afterwards to follow releases again. A new release tag is installed as usual and clears the hold.
+
 ## A private module won't update
 
 - Workbench created a public key at `~/.ssh/workbench-<name>.pub`. Check it's added to the repository on GitHub as a deploy key, without write access.

@@ -34,6 +34,11 @@ worth reporting against specifically:
   it authenticates the release lookups (`docs/decisions-log.md` D99). It
   never goes to the tarball host or anywhere else, reaches `curl` on
   stdin rather than its argument list, and is never written to a file.
+- **A moved release tag is refused.** If the tag a host installed later
+  names a different commit, the sync keeps the commit it has and says so
+  (`docs/decisions-log.md` D180). Official module names (`git`, `ssh`, …
+  and `core`) can only be registered from their own repositories, unless
+  `wb add --fork` says otherwise.
 - **Releases are not signed.** Trust in a release rests on GitHub's tags
   and the release cooldown (`docs/decisions-log.md` D77), not on a
   signature workbench checks.
