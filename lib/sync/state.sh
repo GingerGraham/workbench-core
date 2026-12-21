@@ -165,6 +165,7 @@ workbench_list_loadable_modules() {
 # third-party module updates only when it is named.
 workbench_list_syncable_modules() {
     local name
+    # shellcheck source=lib/modules/origin.sh
     command -v workbench_module_updates_itself &>/dev/null || source "${_wb_state_lib_dir}/../modules/origin.sh"
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
