@@ -34,7 +34,11 @@ setup_module() {
 TRACK_MODE=${mode}
 REGISTERED=true
 SYNC_ENABLED=true
+REPO_URL=https://example.com/${name}.git
 EOF
+    # Only modules that update themselves set the cadence (D182); this one is
+    # trusted so it counts.
+    workbench_module_conf_set "${name}" TRUSTED_REPO "$(workbench_canonical_repo "https://example.com/${name}.git")"
 }
 
 # 1. No modules registered at all -> weekly default.

@@ -79,7 +79,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-workbench_cmd_add alpha-tools "${BARE_A}" --private >/tmp/wb-tools-registry-add-alpha.log 2>&1
+workbench_cmd_add alpha-tools "${BARE_A}" --private --accept-third-party >/tmp/wb-tools-registry-add-alpha.log 2>&1
 
 # ── 1. installers.list was actually rendered for alpha-tools. ──────────────
 ALPHA_INSTLIST="${XDG_DATA_HOME}/workbench/modules/alpha-tools/installers.list"
@@ -325,7 +325,7 @@ EOF
 
 # "beta-tools" sorts after "alpha-tools" alphabetically — alpha-tools must
 # win the collision (first-by-module-name-order).
-workbench_cmd_add beta-tools "${BARE_B}" --private >/tmp/wb-tools-registry-add-beta.log 2>&1
+workbench_cmd_add beta-tools "${BARE_B}" --private --accept-third-party >/tmp/wb-tools-registry-add-beta.log 2>&1
 
 COLLECT_ERR="$(workbench_tools_collect 2>&1 >/dev/null)"
 if grep -qi "declared by both.*alpha-tools.*beta-tools" <<< "${COLLECT_ERR}"; then
@@ -378,7 +378,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add gamma-tools "${BARE_G}" --private >/tmp/wb-tools-registry-add-gamma.log 2>&1
+workbench_cmd_add gamma-tools "${BARE_G}" --private --accept-third-party >/tmp/wb-tools-registry-add-gamma.log 2>&1
 
 RESERVED_ERR="$(workbench_tools_collect 2>&1 >/dev/null)"
 if grep -qi "reserved wb tools word" <<< "${RESERVED_ERR}"; then
@@ -434,7 +434,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add delta-tools "${BARE_D}" --private >/tmp/wb-tools-registry-add-delta.log 2>&1
+workbench_cmd_add delta-tools "${BARE_D}" --private --accept-third-party >/tmp/wb-tools-registry-add-delta.log 2>&1
 
 export WB_TEST_HELPERS_MARKER="${WORK}/helpers-marker"
 rm -f "${WB_TEST_HELPERS_MARKER}"

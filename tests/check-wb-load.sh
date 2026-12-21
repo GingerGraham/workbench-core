@@ -72,10 +72,13 @@ git -C "${SRC}" branch -qM main
 git -C "${SRC}" tag v1.0.0
 git -C "${SRC}" push -q origin main v1.0.0
 
-wb add demo "${BARE}" --private --yes
+wb add demo "${BARE}" --private --accept-third-party --yes
 [[ "${rc}" -eq 0 ]] && shell_has_fn \
     && ok "fixture: the module's function loads" \
     || { fail "fixture (rc ${rc})"; cat "${OUT}"; }
+
+# Not an official module: it only updates on its own once trusted.
+wb trust demo --yes
 
 wb load disable demo
 [[ "${rc}" -eq 0 ]] && grep -q 'new terminal' "${OUT}" \

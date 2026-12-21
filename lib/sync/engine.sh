@@ -498,6 +498,7 @@ workbench_run_post_deploy_hook() {
     current_dir="$(workbench_module_current_dir "${name}")"
     allow_hooks="$(workbench_module_conf_get "${name}" ALLOW_HOOKS false)"
     [[ "${allow_hooks}" == "true" ]] || return 0
+    _wb_engine_require_origin
 
     hook_line="$(workbench_manifest_hook_post_deploy "$(workbench_resolve_manifest_path "${current_dir}")")"
     [[ -z "${hook_line}" ]] && return 0
@@ -551,6 +552,13 @@ workbench_run_post_deploy_hook() {
                             return 0
                             ;;
                     esac
+                elif [[ "$(workbench_module_origin "${name}")" != "official" ]]; then
+                    # No terminal to ask on. Only an official module's hook
+                    # runs unasked (D182, narrowing N12).
+                    workbench_module_conf_set "${name}" HOOKS_PENDING true
+                    log_warn "${name}: post_deploy hook not run — it changed and there's no terminal to ask on. Run 'wb update ${name}' from a terminal."
+                    _wb_adoption_log_event "hook-deferred" "${name}" "${approved_sha}" "${current_sha}" "" "${reason}"
+                    return 0
                 fi
                 ;;
             *)
@@ -682,9 +690,26 @@ _wb_engine_clear_hold() {
 # Loads the code that says where a module comes from (D181), by path so
 # the engine still works without bin/wb.
 _wb_engine_require_origin() {
-    command -v workbench_repo_is_official &>/dev/null && return 0
-    # shellcheck source=lib/modules/origin.sh
-    source "${_wb_engine_lib_dir}/../modules/origin.sh"
+    local dep
+    for dep in origin trust; do
+        case "${dep}" in
+            origin) command -v workbench_module_origin &>/dev/null && continue ;;
+            trust)  command -v workbench_review_update &>/dev/null && continue ;;
+        esac
+        # shellcheck disable=SC1090
+        source "${_wb_engine_lib_dir}/../modules/${dep}.sh"
+    done
+}
+
+# workbench_check_unofficial <name> <reason> <old-snapshot> <new-snapshot> <old-sha> <new-sha> <label>
+# What a module that isn't official goes through between fetch and swap.
+# Exit 0 to go on, 1 to stay on the current version.
+workbench_check_unofficial() {
+    local name="$1" reason="$2" old_dir="$3" new_dir="$4" old_sha="$5" new_sha="$6" label="$7"
+    [[ "$(workbench_module_origin "${name}")" == "third-party" ]] || return 0
+    # A first install is asked about by 'wb add', once, with the whole picture.
+    [[ -n "${old_sha}" && -d "${old_dir}" ]] || return 0
+    workbench_review_update "${name}" "${old_dir}" "${new_dir}" "${old_sha}" "${new_sha}" "${label}"
 }
 
 # _wb_tag_moved <ref-form> <ref-label> <new-sha> <deployed-sha> <deployed-ref>
@@ -929,6 +954,14 @@ workbench_sync_module() {
         fi
     fi
 
+    # ── Third-party checks (D182) ────────────────────────────────────────────
+    # Last thing before the snapshot goes live: until here it is only files on
+    # disk, so a refusal has nothing to undo.
+    if [[ "${name}" != "core" ]]; then
+        workbench_check_unofficial "${name}" "${reason}" "${module_dir}/current" "${new_snapshot}" \
+            "${current_sha}" "${new_sha}" "${ref_label}" || return $?
+    fi
+
     # D81: record the new snapshot's checksums, then make sure no change
     # made through a linked file is discarded by the swap — such entries
     # are held at the snapshot they're on, which prune then keeps.
@@ -964,6 +997,7 @@ workbench_sync_module() {
     workbench_module_conf_set "${name}" PENDING_SINCE ""
     workbench_module_conf_set "${name}" HELD_CORE_API ""
     _wb_engine_clear_hold "${name}"
+    rm -f "$(workbench_update_notice_path "${name}")"
     _wb_adoption_log_event "adopt" "${name}" "${current_sha}" "${new_sha}" "${ref_label}" "${reason}"
 
     workbench_render_register_list "${name}"

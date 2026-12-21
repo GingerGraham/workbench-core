@@ -127,6 +127,9 @@ REGISTERED=true
 SYNC_ENABLED=true
 ALLOW_HOOKS=false
 EOF
+    # These local repositories aren't official; trusted ones update themselves,
+    # which is the behaviour this suite is about (D182).
+    [[ "$1" == "core" ]] || workbench_module_conf_set "$1" TRUSTED_REPO "$(workbench_canonical_repo "$2")"
 }
 
 CORE_SRC="${WORK}/core-src"; WIDGET_SRC="${WORK}/widget-src"; ALPHA_SRC="${WORK}/alpha-src"

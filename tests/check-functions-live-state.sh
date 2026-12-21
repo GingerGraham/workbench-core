@@ -73,7 +73,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-bash "${WB}" add livestate-module "${BARE}" --private >/tmp/wb-functions-live-state-add.log 2>&1
+bash "${WB}" add livestate-module "${BARE}" --private --accept-third-party >/tmp/wb-functions-live-state-add.log 2>&1
 FUNCTIONS_OUT="$(bash "${WB}" functions 2>&1)"
 
 # ── 1. Unconditionally-defined names show exactly as the old static-grep

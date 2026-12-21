@@ -324,7 +324,7 @@ ${flag_case}
                 COMPREPLY=( \$(compgen -W "\$(wb __complete catalog-modules 2>/dev/null)" -- "\${cur}") )
             fi
             ;;
-        remove|revert|track|dev|update)
+        remove|revert|track|trust|dev|update)
             [[ \${COMP_CWORD} -eq 2 ]] && COMPREPLY=( \$(compgen -W "\$(wb __complete registered-modules 2>/dev/null)" -- "\${cur}") )
             ;;
         install)
@@ -458,7 +458,7 @@ ${flag_case}
                 _describe 'module' _wb_catalog_mods
             fi
             ;;
-        remove|revert|track|dev|update)
+        remove|revert|track|trust|dev|update)
             if [[ \${CURRENT} -eq 3 ]]; then
                 local -a _wb_reg_mods
                 _wb_reg_mods=(\${(f)"\$(wb __complete registered-modules 2>/dev/null)"})

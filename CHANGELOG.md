@@ -4,6 +4,29 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Updates are paused for modules added from elsewhere; `wb trust <name>`
+  restores them.** A module that isn't one of workbench's own, such as one
+  from your own repository, no longer updates with a plain `wb update`,
+  in the background, or when core upgrades. It keeps working on the version
+  it has. `wb update <name>` fetches it, and asks first when the new version
+  adds a setup step, service, installer, config block or file the old one
+  didn't have. `wb trust <name>` lets a repository you trust update by
+  itself again, and `wb trust` lists where each module comes from. The next
+  new shell after upgrading tells you once which modules are paused, and
+  `wb status` shows `paused` for them.
+- **`wb add` asks once before adding a module that isn't one of workbench's
+  own.** It shows what the module adds and links to its code. The answer
+  defaults to no. Without a terminal, add `--accept-third-party`; `wb
+  install` takes the same flag.
+- **A changed setup step runs without a question only for official
+  modules.** Run from a script with no terminal, a manual sync used to run
+  any module's changed hook. It now does so only for workbench's own modules.
+- **A new shell mentions waiting updates, at most once a day.** For modules
+  that don't update themselves. It reads what the last update recorded and
+  uses no network.
+
 ## [2.43.0] - 2026-12-21
 
 ### Security

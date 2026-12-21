@@ -60,7 +60,7 @@ EOF
     git push -q origin main
     git tag v1.0.0 && git push -q origin v1.0.0
 )
-workbench_cmd_add fx "${BARE}" --private >"${WORK}/add.log" 2>&1
+workbench_cmd_add fx "${BARE}" --private --accept-third-party >"${WORK}/add.log" 2>&1
 
 # ── 1. No topic: the README, then the topic list (Bad and A not in it). ────
 OUT="$(_wb_cmd_module_docs fx 2>&1)"

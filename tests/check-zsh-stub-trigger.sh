@@ -135,7 +135,7 @@ EOF
         git push -q origin main
         git tag v1.0.0 && git push -q origin v1.0.0
     )
-    workbench_cmd_add "${module}" "${bare}" --private >"${WORK}/add-${module}.log" 2>&1
+    workbench_cmd_add "${module}" "${bare}" --private --accept-third-party >"${WORK}/add-${module}.log" 2>&1
 }
 
 # fake-chsh  writes zsh as the login shell, as chsh -s would

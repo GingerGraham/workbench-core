@@ -99,7 +99,7 @@ removed_at_v1_1_0() {
 
 release v1.0.0
 release v1.1.0
-wb add demo "${BARE}" --private --use-files --yes
+wb add demo "${BARE}" --private --accept-third-party --use-files --yes
 release v1.2.0
 wb update demo
 version_is v1.2.0 && ok "fixture: module on v1.2.0" || { fail "fixture"; cat "${OUT}"; }
@@ -210,12 +210,12 @@ wb load enable demo
 wb track demo --latest
 wb remove demo
 git clone -q --bare "${BARE}" "${WORK}/other.git" 2>/dev/null
-wb add demo "${WORK}/other.git" --private --keep-files
+wb add demo "${WORK}/other.git" --private --accept-third-party --keep-files
 [[ "$(conf_of demo REPO_URL)" == "${WORK}/other.git" ]] && ! grep -q 'when you removed it' "${OUT}" \
     && ok "a different url registers as new" \
     || { fail "different url"; cat "${OUT}"; }
 wb remove demo
-wb add demo "${BARE}" --private --keep-files
+wb add demo "${BARE}" --private --accept-third-party --keep-files
 
 # ── Several names ──────────────────────────────────────────────────────────
 wb track demo --tag v1.1.0

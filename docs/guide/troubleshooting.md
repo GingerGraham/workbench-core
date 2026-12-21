@@ -57,6 +57,7 @@ A group headed "module gave no reason" means the module says the function isn't 
 
 - Check `MODE` in `wb status`. A module on a `tag` or `commit` stays there on purpose. Run `wb track <name> --latest` to follow releases again.
 - Check `SYNC` in `wb status`. If it's `false`, a bare `wb update` skips the module. Run `wb update <name>`, or `wb sync enable <name>`.
+- If `SYNC` says `paused`, the module comes from outside workbench and you haven't trusted it. A bare `wb update` doesn't touch it. Run `wb update <name>` to update it once, or `wb trust <name>` to let it update by itself. See [Modules from elsewhere](managing-modules.md#modules-from-elsewhere).
 - GitHub limits release lookups to 60 an hour per IP address. If you hit that, the log says so, and the next update works once the hour is up. On a shared connection, set `WORKBENCH_GITHUB_TOKEN`; see [Behind a shared IP address](getting-started.md#behind-a-shared-ip-address).
 
 ## A module says its tag "has moved upstream"
@@ -98,6 +99,8 @@ A release you pinned by name, such as `wb track <name> --tag v0.2.0`, still inst
 Some modules run a setup step after an update. The `HOOKS_PENDING` column in `wb status` shows `true` when one is waiting for your approval. Background updates never run one that hasn't been approved.
 
 Run `wb update <name>` in a terminal. It shows what changed and asks before running it.
+
+A module that comes from outside workbench never runs a changed setup step without that question, even if you've trusted it. Official modules run one that has changed when you update from a script with no terminal.
 
 ## A module's service isn't installed: "no user service manager"
 

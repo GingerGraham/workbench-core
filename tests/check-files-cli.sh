@@ -94,13 +94,13 @@ echo "THEIR TMUX" > "${HOME}/.tmux.conf"
 
 # ── 0. --use-files without a terminal and without --yes refuses before
 #    registering anything. ────────────────────────────────────────────────
-wb add cli-mod "${CM}/m.git" --private --use-files </dev/null
+wb add cli-mod "${CM}/m.git" --private --accept-third-party --use-files </dev/null
 [[ "${rc}" -eq 1 && ! -f "${MODULES}/cli-mod/sync.conf" && ! -e "${TMUX_DEST}" ]] \
     && ok "add --use-files on non-TTY without --yes refuses before registering" || { fail "add --use-files did not refuse (rc ${rc})"; cat "${OUT}"; }
 
 # ── 2. With ~/.tmux.conf present, 'wb add --use-files --yes' writes the
 #    module's tmux.conf and moves ~/.tmux.conf into backups. ─────────────
-wb add cli-mod "${CM}/m.git" --private --use-files --yes </dev/null
+wb add cli-mod "${CM}/m.git" --private --accept-third-party --use-files --yes </dev/null
 MOVED="$(find "${BACKUPS}" -name 'cli-mod-.tmux.conf.*' 2>/dev/null | head -1)"
 [[ "${rc}" -eq 0 && "$(cat "${TMUX_DEST}" 2>/dev/null)" == "WB TMUX" && ! -e "${HOME}/.tmux.conf" \
     && -n "${MOVED}" && "$(cat "${MOVED}")" == "THEIR TMUX" ]] \
@@ -201,7 +201,7 @@ printf 'version: 1\nbranch: main\ndeploy:\n  - src: .\n    dest: ~/.config/nvim\
 echo "init1" > "${NV}/src/init.lua"
 echo "lock1" > "${NV}/src/lazy-lock.json"
 release "${NV}" v1.0.0
-wb add cli-nvim "${NV}/m.git" --private </dev/null
+wb add cli-nvim "${NV}/m.git" --private --accept-third-party </dev/null
 NREAL="${HOME}/.config/nvim"
 [[ -L "${NREAL}" && "$(readlink "${NREAL}")" == "${MODULES}/cli-nvim/current" ]] \
     && ok "link_tree: ~/.config/nvim is a symlink into the module's current" || { fail "link_tree add (rc ${rc})"; cat "${OUT}"; }
@@ -281,10 +281,10 @@ rm -rf "${HOME}/.tmux.conf" "${HOME}/.config/tmux" "${HOME}/.vimrc" "${HOME}/.vi
 printf 'set -g mouse off\n' > "${HOME}/.tmux.conf"
 printf 'set nonumber\n' > "${HOME}/.vimrc"
 
-wb add cli-layers "${LM}/m.git" --private --skip-layer nope </dev/null
+wb add cli-layers "${LM}/m.git" --private --accept-third-party --skip-layer nope </dev/null
 [[ "${rc}" -eq 2 && ! -d "${MODULES}/cli-layers" ]] \
     && ok "add --skip-layer with an unknown layer id: usage error, nothing registered" || { fail "--skip-layer nope (rc ${rc})"; cat "${OUT}"; }
-wb add cli-layers "${LM}/m.git" --private --skip-layer vimrc </dev/null
+wb add cli-layers "${LM}/m.git" --private --accept-third-party --skip-layer vimrc </dev/null
 [[ "${rc}" -eq 0 && "$(head -n 1 "${HOME}/.tmux.conf")" == "# >>> workbench cli-layers/tmux.conf under >>>" \
     && "$(cat "${HOME}/.vimrc")" == "set nonumber" ]] \
     && ok "add --skip-layer vimrc: tmux layered, vimrc never touched" || { fail "add --skip-layer (rc ${rc})"; cat "${OUT}"; }

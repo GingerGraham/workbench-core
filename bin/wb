@@ -156,7 +156,7 @@ SETUP & HOST-LEVEL CONVERGENCE
                                and how to come back.
 
 MANAGING MODULES
-  add <name>... | <name> <url> [--private] [--allow-hooks] [--allow-services] [--fork] [--keep-files|--use-files] [--skip-layer <id>]
+  add <name>... | <name> <url> [--private] [--allow-hooks] [--allow-services] [--fork] [--accept-third-party] [--keep-files|--use-files] [--skip-layer <id>]
                                Register + immediately sync a new module.
   remove <name> [--restore]    Deregister (content on disk is left alone,
                                unless --restore puts back what it replaced;
@@ -170,6 +170,10 @@ MANAGING MODULES
                                stay there. No network needed.
   track <name> --latest | --branch <b> | --tag <t> | --commit <sha>
                                Pin what a module tracks, then sync it once.
+  trust [<name> | --revoke <name>]
+                               Let a module that isn't one of workbench's own
+                               update itself. No name lists where every
+                               module comes from.
   dev [<name>]                 Guided, interactive prompt wrapping 'track'.
   sync enable|disable [<name>]
                                Turn updates for a module on/off —
@@ -616,6 +620,7 @@ _wb_cmd_install() {
             --keep-files) keep_files="true" ;;
             --follow)    follow="true" ;;
             --yes|-y)    yes="true" ;;
+            --accept-third-party) _WB_ADD_ACCEPT_THIRD_PARTY="true" ;;
             --bundle)
                 if [[ -z "${2:-}" ]]; then
                     log_error "wb install: --bundle requires a value"
@@ -717,6 +722,11 @@ _wb_cmd_install() {
     workbench_ssh_bootstrap_all
     _wb_require sync/scheduler.sh
     workbench_scheduler_install
+
+    # Every core update ends here, run by the new release (D85), so this is
+    # where a machine upgrading into D182 finds its third-party modules.
+    _wb_engine_require_origin
+    workbench_note_paused_modules
 
     _wb_install_finish_message
 
@@ -863,6 +873,19 @@ _wb_sync_modules() {
     workbench_cadence_mark_ran
 }
 
+# _wb_after_bulk_sync <manual|scheduled>
+# What follows every sync that names no module (D182): look for newer
+# versions of the modules that don't update themselves. Called wherever
+# _wb_sync_modules is, because that function may replace this process with
+# the new release's and never come back.
+_wb_after_bulk_sync() {
+    _wb_engine_require_origin
+    _wb_require distribution/resolve.sh
+    workbench_note_paused_modules
+    workbench_check_named_updates
+    [[ "$1" == "scheduled" ]] || workbench_print_update_notices
+}
+
 # _wb_cmd_sync_continue <reason> <core-sha-before> <module>... — internal.
 # Run only by an older release's _wb_sync_modules, as above: finishes that
 # command — the remaining modules, then what 'wb update' (reason manual)
@@ -875,8 +898,17 @@ _wb_sync_modules() {
 # were held, and that release doesn't pass them on. A module whose sync is
 # off stays as it is.
 _wb_cmd_sync_continue() {
-    local reason="${1:-manual}" before="${2:-}" m
+    local reason="${1:-manual}" before="${2:-}" m kept=""
     shift 2 || true
+    # The older release that calls this doesn't know about third-party
+    # modules, so its list can hold some (D182). They wait to be named.
+    _wb_engine_require_origin
+    for m in "$@"; do
+        [[ "${m}" == "core" ]] || workbench_module_updates_itself "${m}" || continue
+        kept="${kept} ${m}"
+    done
+    # shellcheck disable=SC2086  # module names are [a-z0-9-] only
+    set -- ${kept}
     while IFS= read -r m; do
         [[ -z "${m}" || "${m}" == "core" ]] && continue
         [[ -n "$(workbench_module_conf_get "${m}" HELD_CORE_API "")" ]] || continue
@@ -884,6 +916,7 @@ _wb_cmd_sync_continue() {
         set -- "$@" "${m}"
     done < <(workbench_list_syncable_modules)
     _wb_sync_modules "${reason}" "${before}" "$@"
+    _wb_after_bulk_sync "${reason}"
     if [[ "${reason}" == "scheduled" ]]; then
         _wb_maybe_reconverge_core "${before}" true
     else
@@ -947,6 +980,7 @@ _wb_cmd_sync() {
                 else
                     workbench_cadence_mark_ran
                 fi
+                _wb_after_bulk_sync "scheduled"
                 _wb_maybe_reconverge_core "${core_sha_before}" true
             else
                 log_debug "wb sync run-if-due: not due yet"
@@ -1031,12 +1065,13 @@ _wb_cmd_update() {
     # install question) is asked about again here, from a terminal. With
     # no terminal it deploys with the default answer, keep.
     local m rc=0
+    _wb_engine_require_origin
     local -a staged=() quit=()
     while IFS= read -r m; do
         [[ -z "${m}" ]] && continue
         [[ -n "${name}" && "${m}" != "${name}" ]] && continue
         staged+=("${m}")
-    done < <(_wb_install_staged_modules)
+    done < <(_wb_install_staged_modules "${name}")
     if [[ "${#staged[@]}" -gt 0 ]]; then
         _wb_install_modules ask false false manual "${staged[@]}" || rc=$?
         [[ "${rc}" -eq 3 ]] && quit=("${staged[@]}")
@@ -1061,6 +1096,7 @@ _wb_cmd_update() {
         else
             workbench_cadence_mark_ran
         fi
+        _wb_after_bulk_sync "manual"
     fi
     # D81: from a terminal, ask about anything now waiting on the user —
     # a held link, an edited copy whose default moved. Never on non-TTY,
@@ -1133,6 +1169,7 @@ _wb_status_check_rendered_lists() {
 _wb_cmd_status() {
     local name mode ref sha enabled load_enabled registered hooks_pending held_core_api fast="no"
     local status_manifest status_range status_api recorded held
+    _wb_engine_require_origin
     [[ "$(workbench_cadence_seconds)" -eq "${WORKBENCH_CADENCE_FAST_SECONDS}" ]] && fast="yes"
 
     # D138: what the running code provides. Every sync entry point restates
@@ -1156,6 +1193,10 @@ _wb_cmd_status() {
         registered="$(workbench_module_conf_get "${name}" REGISTERED true)"
         hooks_pending="$(workbench_module_conf_get "${name}" HOOKS_PENDING false)"
         load_enabled="$(workbench_module_conf_get "${name}" LOAD_ENABLED true)"
+        # D182: show what happens, not only what is set.
+        if [[ "${registered}" == "true" ]] && workbench_module_is_paused "${name}"; then
+            enabled="paused"
+        fi
         printf '%-20s %-10s %-20s %-10s %-10s %-6s %-10s %-14s\n' "${name}" "${mode}" "${ref:--}" "${sha:0:10}" "${enabled}" "${load_enabled}" "${registered}" "${hooks_pending}"
         # D91: a newer release this host's Core API can't run yet.
         held_core_api="$(workbench_module_conf_get "${name}" HELD_CORE_API "")"
@@ -1171,6 +1212,10 @@ _wb_cmd_status() {
             fi
             printf "  %s held: %s isn't installed, because %s. It stays on %s, which works as before\n" \
                 "${name}" "${held%%|*}" "${held##*|}" "${sha:0:7}"
+        fi
+        if [[ "${enabled}" == "paused" ]]; then
+            printf "  %s paused: it isn't a workbench module and you haven't trusted it, so it updates only when you run 'wb update %s'. 'wb trust %s' makes updates automatic\n" \
+                "${name}" "${name}" "${name}"
         fi
         # D137: background services, only for a module that declares any.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
@@ -1191,6 +1236,8 @@ _wb_cmd_status() {
     echo "Fast (5-minute) cadence active: ${fast}"
 
     _wb_status_check_rendered_lists
+
+    workbench_print_update_notices
 
     local files_waiting
     files_waiting="$(_wb_files_pending_total)"
@@ -3827,13 +3874,19 @@ _wb_install_modules() {
 # Modules fetched but never deployed — a quit at the install question, or
 # a deploy that never ran.
 _wb_install_staged_modules() {
-    local m
+    local only="${1:-}" m
+    # A module named on the command line counts even if it doesn't update
+    # itself (D182) — naming it is the request. A bare 'wb update' asks
+    # only about the ones that do.
+    local lister="workbench_list_syncable_modules"
+    [[ -n "${only}" ]] && lister="workbench_list_registered_modules"
     while IFS= read -r m; do
         [[ -z "${m}" ]] && continue
+        [[ -n "${only}" && "${m}" != "${only}" ]] && continue
         if [[ -d "$(workbench_module_current_dir "${m}")" && -z "$(workbench_module_conf_get "${m}" RESOLVED_SHA "")" ]]; then
             printf '%s\n' "${m}"
         fi
-    done < <(workbench_list_syncable_modules)
+    done < <("${lister}")
 }
 
 # ── --use-files at install time (wb add / wb install --bundle) ──────────────
@@ -4351,7 +4404,7 @@ EOF
 
 _wb_help_install() {
     cat <<'EOF'
-Usage: wb install [--yes] [--bundle <name> [--keep-files | --use-files [--follow]]]
+Usage: wb install [--yes] [--bundle <name> [--keep-files | --use-files [--follow]]] [--accept-third-party]
 
 First-run convergence for this host: checks shell prerequisites (and
 offers to install any that are missing),
@@ -4367,6 +4420,10 @@ automatically).
                       asked once, for the whole bundle, before anything is
                       written — see 'wb help add'.
   --keep-files      With --bundle: answer "keep mine" without asking.
+  --accept-third-party
+                    With --bundle: a module your own catalog points at a
+                      repository that isn't workbench's is added without
+                      asking. Needed without a terminal.
   --use-files       With --bundle: answer "use workbench's" — yours (and
                       any other file the same tool would also read) goes
                       to backups, and 'wb files restore' puts it back.
@@ -4415,7 +4472,7 @@ EOF
 
 _wb_help_add() {
     cat <<'EOF'
-Usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
+Usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--accept-third-party] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> [--latest | --keep-version] [--keep-files | --use-files]   (a module you removed earlier)
 
@@ -4464,6 +4521,9 @@ the latest, and config you took out stays out.
                     without asking.
   --private       The module's repo is private (provisions an SSH deploy
                     key on first sync if one doesn't already exist).
+  --accept-third-party
+                  Add a module that isn't one of workbench's own without
+                    being asked. Needed without a terminal.
   --allow-hooks   Permit this module's manifest-declared post_deploy hook
                     to actually run (hooks are opt-in per module).
   --allow-services
@@ -4576,6 +4636,35 @@ both.
 
   --dry-run   Show what would happen and the notes, and change nothing.
   --yes       Skip the confirmation.
+EOF
+}
+
+_wb_help_trust() {
+    cat <<'EOF'
+Usage: wb trust                    Where each module comes from
+       wb trust <name> [--yes]     Let a module update itself
+       wb trust --revoke <name>    Go back to updating it by name
+
+Every module has an origin:
+
+  official      One of workbench's own repositories. Always updates itself.
+  trusted       Somebody else's repository that you have trusted.
+  third-party   Any other repository. 'wb update' and the scheduled sync skip
+                it and say when there is a newer version; 'wb update <name>'
+                updates it.
+
+Trust means new versions run in your shell without anyone reviewing them, you
+included. Keep it for repositories you control, or whose owner you would give
+your login to. It belongs to the repository, not the name: change where a
+module comes from and it needs trusting again.
+
+A trusted module's post-install hook still asks when it changes.
+
+  --yes   Don't ask for confirmation. Needed without a terminal.
+
+Confused with 'wb sync enable|disable'? That turns updates off for any module,
+official ones too. A module you didn't get from workbench needs both: trusted,
+and sync on.
 EOF
 }
 
@@ -5098,6 +5187,7 @@ _wb_cmd_help() {
         revert)     _wb_help_revert ;;
         uninstall)  _wb_help_uninstall ;;
         track)      _wb_help_track ;;
+        trust)      _wb_help_trust ;;
         dev)        _wb_help_dev ;;
         sync)       _wb_help_sync ;;
         load)       _wb_help_load ;;
@@ -5194,7 +5284,7 @@ fi
 # with any 'wb apply' it starts: the background timer doesn't run the user's
 # shell code.
 case "${_wb_cmd}" in
-    install|apply|add|remove|revert|uninstall|track|dev|load|scheduler|services|update|status|functions|tools|module|files|version)
+    install|apply|add|remove|revert|uninstall|track|trust|dev|load|scheduler|services|update|status|functions|tools|module|files|version)
         _wb_settings_import ;;
     sync)
         if [[ "${1:-}" == "run-if-due" ]]; then
@@ -5213,6 +5303,7 @@ case "${_wb_cmd}" in
     revert)     _wb_require modules/revert.sh; workbench_cmd_revert "$@" ;;
     uninstall)  _wb_require modules/uninstall.sh; workbench_cmd_uninstall "$@" ;;
     track)      _wb_require modules/track.sh; workbench_cmd_track "$@" ;;
+    trust)      _wb_engine_require_origin; workbench_cmd_trust "$@" ;;
     dev)        _wb_require modules/dev.sh; workbench_cmd_dev "$@" ;;
     sync)       _wb_cmd_sync "$@" ;;
     load)       _wb_cmd_load "$@" ;;

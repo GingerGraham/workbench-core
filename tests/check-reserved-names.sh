@@ -64,14 +64,14 @@ else
     fail "wb add git <other url>: rc=${rc}: ${out}"
 fi
 
-out="$(bash "${WB}" add git "file://${WORK}/impostor" --fork </dev/null 2>&1)"
+out="$(bash "${WB}" add git "file://${WORK}/impostor" --fork --accept-third-party </dev/null 2>&1)"
 if [[ "$(registered_url git)" == "file://${WORK}/impostor" ]]; then
     ok "wb add git <other url> --fork: registered"
 else
     fail "wb add git <other url> --fork: not registered: ${out}"
 fi
 
-out="$(bash "${WB}" add mytools "file://${WORK}/impostor" </dev/null 2>&1)"
+out="$(bash "${WB}" add mytools "file://${WORK}/impostor" --accept-third-party </dev/null 2>&1)"
 if [[ "$(registered_url mytools)" == "file://${WORK}/impostor" ]]; then
     ok "an unofficial name is free to use"
 else

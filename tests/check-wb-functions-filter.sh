@@ -66,7 +66,7 @@ EOF
         git push -q origin main
         git tag v1.0.0 && git push -q origin v1.0.0
     ) >/dev/null 2>&1
-    bash "${WB}" add "${name}" "${bare}" --private >"${WORK}/add-${name}.log" 2>&1
+    bash "${WB}" add "${name}" "${bare}" --private --accept-third-party >"${WORK}/add-${name}.log" 2>&1
 }
 
 add_module widget-module widget.sh widget get-widget-functions "Widget helpers" <<'SH'

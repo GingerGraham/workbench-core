@@ -77,7 +77,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 ) >/dev/null 2>&1
 
-bash "${WB}" add widget-module "${BARE}" --private >/tmp/wb-show-scope-add.log 2>&1
+bash "${WB}" add widget-module "${BARE}" --private --accept-third-party >/tmp/wb-show-scope-add.log 2>&1
 
 # ── 1-3. Default `wb functions` still shows everything (no regression to
 #    the documented default — only an explicit --no-aliases trims it). ─────

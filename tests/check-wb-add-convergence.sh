@@ -60,7 +60,7 @@ EOF
 )
 
 # ── 1. wb add registers and syncs. ─────────────────────────────────────────
-bash "${WB}" add widget "${BARE}" --private >/tmp/wb-add-1.log 2>&1
+bash "${WB}" add widget "${BARE}" --private --accept-third-party >/tmp/wb-add-1.log 2>&1
 if grep -q "v1.2 content" "${HOME}/.local/share/wb-add-test/file.sh" 2>/dev/null; then
     ok "wb add registered and synced 'widget', deploying the latest tag's content"
 else
@@ -70,7 +70,7 @@ fi
 
 # ── 2. wb add again is a clean no-op. ───────────────────────────────────────
 sha_before="$(grep '^RESOLVED_SHA=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
-out="$(bash "${WB}" add widget "${BARE}" --private 2>&1)"
+out="$(bash "${WB}" add widget "${BARE}" --private --accept-third-party 2>&1)"
 sha_after="$(grep '^RESOLVED_SHA=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
 if grep -q "already registered" <<< "${out}"; then
     ok "wb add on an already-registered module reports a clear no-op message"
@@ -105,7 +105,7 @@ grep -q "is not registered" <<< "${out}" && ok "wb remove on an already-removed 
 
 # ── 5. wb track --tag pins the module; wb status reflects it; a subsequent
 #    wb update does not drift off the pin. ─────────────────────────────────
-bash "${WB}" add widget "${BARE}" --private >/dev/null 2>&1
+bash "${WB}" add widget "${BARE}" --private --accept-third-party >/dev/null 2>&1
 bash "${WB}" track widget --tag v1.0.0 >/tmp/wb-track.log 2>&1
 mode_after_track="$(grep '^TRACK_MODE=' "${XDG_DATA_HOME}/workbench/modules/widget/sync.conf")"
 # shellcheck disable=SC2015

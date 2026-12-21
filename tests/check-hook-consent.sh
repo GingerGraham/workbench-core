@@ -121,6 +121,11 @@ else
 fi
 
 # ── 3. Sync with reason "manual" (no TTY in CI) → hook runs; approved=sha2 ─
+#    Only for an official module (D182): the fixture repository isn't one, so
+#    stand in for the origin lookup here, and put the real one back for 3b.
+# shellcheck source=lib/modules/origin.sh
+source "${REPO_ROOT}/lib/modules/origin.sh"
+workbench_module_origin() { printf 'official\n'; }
 workbench_sync_module hooktest manual >/tmp/wb-hook-consent-3.log 2>&1
 if [[ "$(grep -c 'v2 ran' "${MARKER}" 2>/dev/null)" -eq 1 ]]; then
     ok "reason=manual: the pending, changed hook ran (no TTY, so no prompt blocks it)"
@@ -140,6 +145,31 @@ if [[ "${PENDING3}" == "false" ]]; then
     ok "reason=manual: HOOKS_PENDING cleared back to false"
 else
     fail "reason=manual: HOOKS_PENDING is '${PENDING3}', expected false"
+fi
+
+# ── 3b. The same change to a trusted module, no TTY → not run, pending ──────
+#    A trusted module updates itself, but a changed hook still waits for
+#    somebody at a terminal; only official modules run it unasked.
+unset -f workbench_module_origin
+source "${REPO_ROOT}/lib/modules/origin.sh"
+workbench_module_conf_set hooktest TRUSTED_REPO "$(workbench_canonical_repo "${BARE}")"
+(
+    cd "${SRC}" || exit 1
+    cat > hooks/post-deploy.sh <<'EOF'
+#!/usr/bin/env bash
+echo "v3 ran for ${WORKBENCH_MODULE_NAME}" >> "${HOME}/hook-ran.log"
+EOF
+    git add -A && git commit -q -m "v3: change the hook again"
+    git push -q origin main
+)
+workbench_sync_module hooktest manual >/tmp/wb-hook-consent-3b.log 2>&1
+if [[ "$(grep -c 'v3 ran' "${MARKER}" 2>/dev/null)" -eq 0 \
+    && "$(workbench_module_conf_get hooktest HOOKS_PENDING false)" == "true" \
+    && "$(workbench_module_conf_get hooktest HOOKS_APPROVED_SHA "")" == "${SHA2}" ]]; then
+    ok "trusted, reason=manual, no TTY: the changed hook is left pending, not run"
+else
+    fail "trusted, reason=manual, no TTY: the changed hook ran or isn't pending — see /tmp/wb-hook-consent-3b.log"
+    cat /tmp/wb-hook-consent-3b.log 2>/dev/null
 fi
 
 # ── 4. Migration: pre-D76 host state (RESOLVED_SHA set, no

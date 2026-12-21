@@ -85,7 +85,7 @@ MANIFEST
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-bash "${WB}" add timeoutfix-module "${BARE}" --private >/tmp/wb-availability-timeout-add.log 2>&1
+bash "${WB}" add timeoutfix-module "${BARE}" --private --accept-third-party >/tmp/wb-availability-timeout-add.log 2>&1
 
 # ── 1. A predicate that hangs past the timeout doesn't block 'wb
 #    functions' indefinitely — asserted by wall-clock duration, well

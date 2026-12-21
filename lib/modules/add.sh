@@ -11,7 +11,7 @@
 # shellcheck disable=SC2015
 command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/add.sh" "0.10.0" || true
 
-# workbench_cmd_add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
+# workbench_cmd_add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--accept-third-party] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
 # workbench_cmd_add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
 # The first sync is staged (docs/decisions-log.md D84): fetched, nothing
 # deployed, then bin/wb's _wb_install_modules shows which of the user's
@@ -41,6 +41,7 @@ command -v _workbench_register_script_version &>/dev/null && _workbench_register
 workbench_cmd_add() {
     local name="" url="" private="false" allow_hooks="false" allow_services="false" use_files="false" follow="false" yes="false"
     local keep_files="false" stage_only="false" skip_layers="" layer_id mode rc version_flag="" fork="false"
+    local accept="false" is_new="true" origin="third-party" repo=""
     local -a extra_names=()
     local args=("$@")
     local i=0
@@ -51,6 +52,7 @@ workbench_cmd_add() {
             --allow-hooks) allow_hooks="true" ;;
             --allow-services) allow_services="true" ;;
             --fork)        fork="true" ;;
+            --accept-third-party) accept="true" ;;
             --use-files)   use_files="true" ;;
             --keep-files)  keep_files="true" ;;
             --stage-only)  stage_only="true" ;;
@@ -101,7 +103,7 @@ workbench_cmd_add() {
     done
 
     if [[ -z "${name}" ]]; then
-        log_error "wb add: usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...  |  wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]..."
+        log_error "wb add: usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--accept-third-party] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...  |  wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]..."
         return 2
     fi
     if [[ "${keep_files}" == "true" && "${use_files}" == "true" ]]; then
@@ -135,6 +137,7 @@ workbench_cmd_add() {
             return 2
         fi
         _WB_ADD_VERSION_FLAG="${version_flag}"
+        _WB_ADD_ACCEPT_THIRD_PARTY="${accept}"
         _wb_add_many "${keep_files}" "${use_files}" "${follow}" "${yes}" "${skip_layers}" "${name}" "${extra_names[@]}"
         return $?
     fi
@@ -201,6 +204,15 @@ workbench_cmd_add() {
         return 2
     fi
 
+    _wb_engine_require_origin
+    repo="$(workbench_canonical_repo "${url}")" || repo=""
+    workbench_repo_is_official "${repo}" && origin="official"
+    if [[ "${origin}" != "official" && "${accept}" != "true" ]] && ! _wb_have_tty; then
+        log_error "wb add: '${name}' is not an official workbench module, and there's no terminal to confirm on — re-run with --accept-third-party. Nothing was changed."
+        return 1
+    fi
+
+    [[ -d "$(workbench_module_dir "${name}")" ]] && is_new="false"
     mkdir -p "$(workbench_module_dir "${name}")"
     # A sync.conf left by a removed module of the same name describes another
     # repository's commits; nothing in it applies to this one.
@@ -218,6 +230,7 @@ workbench_cmd_add() {
     workbench_module_conf_set "${name}" REGISTERED "true"
     workbench_module_conf_set "${name}" SYNC_ENABLED "true"
     workbench_module_conf_set "${name}" ALLOW_HOOKS "${allow_hooks}"
+    [[ "${origin}" == "official" ]] || workbench_module_conf_set "${name}" PAUSE_NOTED "true"
     _wb_add_allow_services "${name}" "${allow_services}"
 
     if [[ -n "${skip_layers}" ]]; then
@@ -237,7 +250,15 @@ workbench_cmd_add() {
     # D36: gate against what the running code provides, not a value an
     # earlier release left in the version file (D135).
     _workbench_sync_version_facts
-    if ! workbench_sync_module "${name}" "stage"; then
+    rc=0
+    workbench_sync_module "${name}" "stage" || rc=$?
+    if [[ "${rc}" -eq 0 && "${origin}" != "official" && "${accept}" != "true" ]] \
+        && ! workbench_review_new_module "${name}"; then
+        _wb_add_discard "${name}" "${is_new}"
+        log_info "wb add: '${name}' was not added"
+        return 0
+    fi
+    if [[ "${rc}" -ne 0 ]]; then
         log_warn "wb add: '${name}' registered, but the initial sync failed — it will retry on the next cycle (see 'wb update ${name}')"
         [[ "${use_files}" == "true" ]] && log_warn "wb add: --use-files skipped — run 'wb add ${name} --use-files' once it has synced"
         return 0
@@ -254,6 +275,20 @@ workbench_cmd_add() {
         3) return 0 ;;
         *) log_warn "wb add: '${name}' registered; not everything was deployed — see above ('wb files status')"; return "${rc}" ;;
     esac
+}
+
+# _wb_add_discard <name> <is-new>
+# Undoes a registration the user declined or a check refused. Nothing has
+# been deployed yet. A module directory this command created is removed; one
+# that was there before is only deregistered, as 'wb remove' does.
+_wb_add_discard() {
+    local name="$1" is_new="$2" dir
+    workbench_module_conf_set "${name}" REGISTERED "false"
+    [[ "${is_new}" == "true" ]] && workbench_valid_module_name "${name}" || return 0
+    dir="$(workbench_module_dir "${name}")"
+    # Snapshots are read-only on disk (D120).
+    chmod -R u+w "${dir}" 2>/dev/null
+    rm -rf "${dir}"
 }
 
 # _wb_add_name_is_free <name> <url>
@@ -578,6 +613,9 @@ workbench_add_modules() {
     for layer_id in ${skip_layers}; do
         add_args+=(--skip-layer "${layer_id}")
     done
+    # A name in a user's own catalog can point at a repository that isn't
+    # official (D182); without a terminal that needs this, said once.
+    [[ "${_WB_ADD_ACCEPT_THIRD_PARTY:-}" == "true" ]] && add_args+=(--accept-third-party)
 
     for member in "$@"; do
         if workbench_is_registered "${member}"; then
@@ -602,6 +640,9 @@ workbench_add_modules() {
             continue
         fi
         if workbench_cmd_add "${member}" --stage-only ${add_args[@]+"${add_args[@]}"} </dev/null; then
+            # Declined at the question: nothing was registered, and nothing
+            # is staged or reported as failed.
+            workbench_is_registered "${member}" || continue
             staged+=("${member}")
             _WB_ADD_STAGED="${_WB_ADD_STAGED} ${member}"
         else

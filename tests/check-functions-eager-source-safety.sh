@@ -74,7 +74,7 @@ EOF
     git tag v1.0.0 && git push -q origin v1.0.0
 )
 
-bash "${WB}" add gizmo-module "${BARE}" --private >/tmp/wb-eager-source-add.log 2>&1
+bash "${WB}" add gizmo-module "${BARE}" --private --accept-third-party >/tmp/wb-eager-source-add.log 2>&1
 functions_out="$(bash "${WB}" functions 2>&1)"
 functions_rc=$?
 

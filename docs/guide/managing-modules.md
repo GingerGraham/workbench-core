@@ -25,6 +25,28 @@ Background updates never ask you anything. If a file needs your decision, it's l
 
 If you had background updates set up by an older version of workbench, they stay on after you upgrade.
 
+### Modules from elsewhere
+
+A module you added from your own repository, or any repository that isn't one of workbench's, doesn't update with a bare `wb update` or in the background. It stays on the version you added. `wb status` shows `paused` in its `SYNC` column, and a line says why.
+
+Workbench still looks for newer versions of these modules and says so, once a day at most, when a new shell starts. To take one:
+
+```sh
+wb update awsconfd       # fetch it; asks first if it adds a setup step, service, installer or config block
+```
+
+If the module is yours, or you trust its repository's owner, and you want it to update by itself, trust it:
+
+```sh
+wb trust awsconfd        # new versions install with a plain wb update, and in the background
+wb trust --revoke awsconfd
+wb trust                 # where each module comes from
+```
+
+Workbench's own modules, the ones in the [modules and bundles list](modules-and-bundles.md), update as before.
+
+Modules you added before this existed keep working on the version they have. The next new shell tells you once which ones are paused.
+
 ### Turning updates off for one module
 
 ```sh

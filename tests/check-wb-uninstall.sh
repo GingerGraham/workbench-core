@@ -174,7 +174,7 @@ grep -qF '# workbench-core loader' "${HOME}/.bashrc" \
     && ok "fixture: loader lines and the wb link are in place" \
     || { fail "fixture convergence"; cat "${WORK}/converge.log"; }
 
-wb add demo "${BARE}" --private --use-files --yes
+wb add demo "${BARE}" --private --accept-third-party --use-files --yes
 [[ "${rc}" -eq 0 && -f "${MODULES}/demo/sync.conf" ]] \
     && [[ "$(cat "${HOME}/.demo.conf")" == "MODULE CONF" ]] \
     && ok "fixture: module added, replacing a file of the user's" \
