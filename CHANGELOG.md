@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.42.0] - 2026-12-21
+
 ### Added
 
 - **`wb add <name> <url> --fork` registers a fork under an official name.**
