@@ -279,6 +279,21 @@ else
     fail "'wb tools list --status' did not show terraform as unresponsive"
     echo "${STATUS_OUT}"
 fi
+# The checks run before the table is drawn (docs/decisions-log.md D179), so
+# --status says up front that it can take a moment. Without --status there
+# is nothing slow to wait for, so no note. LIST_OUT is case 2's output.
+if grep -q 'This can take a few seconds' <<< "${STATUS_OUT}"; then
+    ok "'wb tools list --status' says the checks can take a few seconds"
+else
+    fail "'wb tools list --status' did not warn that the checks can take a few seconds"
+    echo "${STATUS_OUT}"
+fi
+if grep -q 'few seconds' <<< "${LIST_OUT}"; then
+    fail "'wb tools list' (no --status) shows the slow-checks note"
+    echo "${LIST_OUT}"
+else
+    ok "'wb tools list' without --status shows no slow-checks note"
+fi
 
 # ── 9. Collision: a second module also declaring install-terraform. ────────
 SRC_B="${WORK}/src-beta"

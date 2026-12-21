@@ -1581,6 +1581,8 @@ _wb_cmd_tools_list() {
     echo "[INFO] Tools your modules can install. Install one with 'wb tools install <tool>...'"
     if [[ "${show_status}" == "false" ]]; then
         echo "  Pass --status to also show whether each tool is already installed."
+    else
+        echo "  Checking each tool's status. This can take a few seconds."
     fi
     echo
 
