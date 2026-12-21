@@ -55,7 +55,7 @@ check_flags() {
         fail "${label}: missing${missing} (got: ${got})"
     fi
 }
-check_flags "wb add"        "$(flags_of add)"          --private --allow-hooks --skip-layer --stage-only --latest --keep-version --yes
+check_flags "wb add"        "$(flags_of add)"          --private --allow-hooks --fork --skip-layer --stage-only --latest --keep-version --yes
 check_flags "wb track"      "$(flags_of track)"        --latest --branch --tag --commit
 check_flags "wb install"    "$(flags_of install)"      --bundle --use-files --keep-files --follow --yes
 check_flags "wb remove"     "$(flags_of remove)"       --restore --yes

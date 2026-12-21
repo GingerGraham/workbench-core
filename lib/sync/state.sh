@@ -206,3 +206,63 @@ workbench_valid_repo_url() {
     esac
     return 1
 }
+
+# workbench_canonical_repo <url>
+# Prints one comparable form of a repository url: "<host>/<path>", with no
+# scheme, user, trailing slash or ".git", and the host in lowercase. GitHub
+# paths are lowercased too, because GitHub ignores case in them. A local
+# repository prints "file:<absolute path>".
+#
+# Exit 1, printing nothing, for anything that has no unambiguous form: a
+# path with '..', '//', '?', '#' or '%', or a GitHub path that isn't exactly
+# <owner>/<repo>. Callers treat that as "not a known repository".
+workbench_canonical_repo() {
+    local url="$1" rest authority path host
+    url="${url%/}"
+    case "${url}" in
+        file://*)          printf 'file:%s\n' "${url#file://}"; return 0 ;;
+        /*)                printf 'file:%s\n' "${url}"; return 0 ;;
+        https://*|ssh://*) rest="${url#*://}"; authority="${rest%%/*}"; path="${rest#*/}" ;;
+        git@*:*)           authority="${url%%:*}"; path="${url#*:}"; path="${path#/}" ;;
+        *)                 return 1 ;;
+    esac
+    # Everything up to the last '@' is a user name or a credential. The host
+    # is what follows: https://github.com@example.org/ is example.org.
+    host="$(printf '%s' "${authority##*@}" | tr '[:upper:]' '[:lower:]')"
+    path="${path%.git}"
+    [[ -n "${host}" && -n "${path}" && "${path}" != "${rest:-}" ]] || return 1
+    case "/${path}/" in
+        *//*|*/../*|*/./*|*[?#%\\]*) return 1 ;;
+    esac
+    if [[ "${host}" == "github.com" ]]; then
+        case "${path}" in
+            */*/*) return 1 ;;
+            */*)   ;;
+            *)     return 1 ;;
+        esac
+        path="$(printf '%s' "${path}" | tr '[:upper:]' '[:lower:]')"
+    fi
+    printf '%s/%s\n' "${host}" "${path}"
+}
+
+# workbench_module_repo <name>
+# The canonical form (workbench_canonical_repo) of the repository a module
+# comes from, or nothing (exit 1). lib/ssh/bootstrap.sh rewrites a private
+# module's REPO_URL to git@workbench-<name>:<path>, which hides the host, so
+# that alias is looked up in the ssh config file core writes.
+workbench_module_repo() {
+    local name="$1" url alias conf host
+    url="$(workbench_module_conf_get "${name}" REPO_URL "")"
+    [[ -n "${url}" ]] || return 1
+    alias="workbench-${name}"
+    if [[ "${url}" == "git@${alias}:"* ]]; then
+        conf="${HOME}/.ssh/config.d/10-workbench.conf"
+        [[ -f "${conf}" ]] || return 1
+        host="$(awk -v want="${alias}" '
+            $1 == "Host" { found = ($2 == want) }
+            found && $1 == "HostName" { print $2; exit }' "${conf}")"
+        [[ -n "${host}" ]] || return 1
+        url="git@${host}:${url#*:}"
+    fi
+    workbench_canonical_repo "${url}"
+}

@@ -4,6 +4,26 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`wb add <name> <url> --fork` registers a fork under an official name.**
+  Contributors testing a fork of an official module need the official name;
+  module CI passes the flag, so a fork's pull request is still tested
+  against the fork.
+
+### Security
+
+- **A moved release tag is refused.** A module on `latest` or pinned with
+  `--tag` used to adopt new code silently when its tag was moved upstream.
+  The module now stays on the commit it has, `wb status` says it is held
+  and why, and `wb track <name> --commit <sha>` accepts the change.
+- **Official module names belong to their official repositories.**
+  `wb add git <another url>` is now refused, where it used to register
+  silently. Repository urls are compared in one canonical form, so `https`,
+  `ssh` and `git@` forms of the same repository are equal and look-alike
+  hosts are not. Modules already registered under an official name from
+  another repository keep working.
+
 ## [2.41.1] - 2026-12-21
 
 ### Changed

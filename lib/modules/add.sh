@@ -40,7 +40,7 @@ command -v _workbench_register_script_version &>/dev/null && _workbench_register
 # --latest and --keep-version answer that without asking.
 workbench_cmd_add() {
     local name="" url="" private="false" allow_hooks="false" allow_services="false" use_files="false" follow="false" yes="false"
-    local keep_files="false" stage_only="false" skip_layers="" layer_id mode rc version_flag=""
+    local keep_files="false" stage_only="false" skip_layers="" layer_id mode rc version_flag="" fork="false"
     local -a extra_names=()
     local args=("$@")
     local i=0
@@ -50,6 +50,7 @@ workbench_cmd_add() {
             --private)     private="true" ;;
             --allow-hooks) allow_hooks="true" ;;
             --allow-services) allow_services="true" ;;
+            --fork)        fork="true" ;;
             --use-files)   use_files="true" ;;
             --keep-files)  keep_files="true" ;;
             --stage-only)  stage_only="true" ;;
@@ -163,6 +164,15 @@ workbench_cmd_add() {
         return 0
     fi
 
+    # An official name belongs to its official repository (D180). With no
+    # url, a module coming back after 'wb remove' uses the repository on
+    # record, so that one is checked too.
+    if [[ "${fork}" != "true" ]] && ! _wb_add_name_is_free "${name}" "${url}"; then
+        log_error "wb add: '${name}' is the name of an official workbench module, and ${url:-the repository on record for it} isn't that module's repository. Nothing was changed."
+        log_error "wb add: for a different module, use another name. To run a fork under this name: 'wb add ${name} <url> --fork'"
+        return 1
+    fi
+
     if _wb_add_is_returning "${name}" "${url}"; then
         _wb_add_returning "${name}" "${version_flag}" "${private}" "${allow_hooks}" \
             "${keep_files}" "${use_files}" "${follow}" "${yes}" "${skip_layers}" "${allow_services}"
@@ -191,6 +201,16 @@ workbench_cmd_add() {
     fi
 
     mkdir -p "$(workbench_module_dir "${name}")"
+    # A sync.conf left by a removed module of the same name describes another
+    # repository's commits; nothing in it applies to this one.
+    if [[ -f "$(workbench_module_conf_path "${name}")" ]]; then
+        workbench_module_conf_set "${name}" RESOLVED_SHA ""
+        workbench_module_conf_set "${name}" TRACK_REF ""
+        workbench_module_conf_set "${name}" PENDING_SHA ""
+        workbench_module_conf_set "${name}" PENDING_SINCE ""
+        workbench_module_conf_set "${name}" HOOKS_APPROVED_SHA ""
+        workbench_module_conf_set "${name}" HELD_VERSION ""
+    fi
     workbench_module_conf_set "${name}" REPO_URL "${url}"
     workbench_module_conf_set "${name}" PRIVATE "${private}"
     workbench_module_conf_set "${name}" TRACK_MODE "latest"
@@ -233,6 +253,23 @@ workbench_cmd_add() {
         3) return 0 ;;
         *) log_warn "wb add: '${name}' registered; not everything was deployed — see above ('wb files status')"; return "${rc}" ;;
     esac
+}
+
+# _wb_add_name_is_free <name> <url>
+# False only when <name> is an official module's name and the module would
+# come from some other repository. <url> may be empty.
+_wb_add_name_is_free() {
+    local name="$1" url="$2" official repo=""
+    _wb_require modules/catalog.sh
+    official="$(workbench_catalog_shipped_url "${name}")" || return 0
+    if [[ -n "${url}" ]]; then
+        repo="$(workbench_canonical_repo "${url}")"
+    elif [[ -f "$(workbench_module_conf_path "${name}")" ]]; then
+        repo="$(workbench_module_repo "${name}")"
+    else
+        return 0
+    fi
+    [[ "${repo}" == "$(workbench_canonical_repo "${official}")" ]]
 }
 
 # _wb_add_is_returning <name> <url>

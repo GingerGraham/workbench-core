@@ -660,6 +660,40 @@ _wb_engine_require_files() {
     done
 }
 
+# _wb_engine_hold_version <name> <label> <sha> <why> <event> <old-sha> <reason>
+# Remembers that a newer version was refused, and why, so 'wb status' can say
+# so (D180). adoption.log gets one row per refused commit, not one per
+# cycle. <why> is one short phrase with no '|'.
+_wb_engine_hold_version() {
+    local name="$1" label="$2" sha="$3" why="$4" event="$5" old_sha="$6" reason="$7" held
+    held="$(workbench_module_conf_get "${name}" HELD_VERSION "")"
+    workbench_module_conf_set "${name}" HELD_VERSION "${label}|${sha}|${why}"
+    [[ "${held}" == "${label}|${sha}|"* ]] && return 0
+    _wb_adoption_log_event "${event}" "${name}" "${old_sha}" "${sha}" "${label}" "${reason}"
+}
+
+# _wb_engine_clear_hold <name>
+_wb_engine_clear_hold() {
+    [[ -n "$(workbench_module_conf_get "$1" HELD_VERSION "")" ]] || return 0
+    workbench_module_conf_set "$1" HELD_VERSION ""
+}
+
+# _wb_tag_moved <ref-form> <ref-label> <new-sha> <deployed-sha> <deployed-ref>
+# True when the tag this module is deployed from now names another commit.
+# Pure: compares its arguments and reads nothing. A deployed sha can be an
+# abbreviation ('wb revert' to a version adoption.log has no row for), so one
+# sha being the start of the other counts as the same commit.
+_wb_tag_moved() {
+    local ref_form="$1" ref_label="$2" new_sha="$3" deployed_sha="$4" deployed_ref="$5"
+    case "${ref_form}" in
+        latest|tag) ;;
+        *) return 1 ;;
+    esac
+    [[ -n "${deployed_sha}" && "${ref_label}" == "${deployed_ref}" ]] || return 1
+    [[ "${new_sha}" == "${deployed_sha}"* || "${deployed_sha}" == "${new_sha}"* ]] && return 1
+    return 0
+}
+
 # workbench_sync_module <name> [reason] [<ref-label>|<sha>]
 # Returns 0 on a successful cycle (whether or not anything actually
 # changed), 1 on a resolution/fetch failure (logged, never fatal to the
@@ -721,6 +755,7 @@ workbench_sync_module() {
 
     if [[ "${new_sha}" == "${current_sha}" && -d "${module_dir}/current" ]]; then
         log_info "${name}: up to date (${new_sha:0:7})"
+        _wb_engine_clear_hold "${name}"
         # A pending release that upstream withdrew (latest resolves back to
         # what is deployed) is no longer pending.
         if [[ -n "$(workbench_module_conf_get "${name}" PENDING_SHA "")" ]]; then
@@ -730,6 +765,19 @@ workbench_sync_module() {
         workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
         _wb_engine_services "${name}" "${reason}"
         return 0
+    fi
+
+    # ── Moved tag (D180) ──────────────────────────────────────────────────
+    # A release tag names one commit for good. The tag this host already
+    # deployed now naming a different commit means it was moved or recreated,
+    # so refuse it on every path, interactive ones included.
+    if _wb_tag_moved "${ref_form}" "${ref_label}" "${new_sha}" "${current_sha}" \
+        "$(workbench_module_conf_get "${name}" TRACK_REF "")"; then
+        log_error "${name}: tag ${ref_label} has moved upstream: it was ${current_sha:0:7} when this host adopted it and is ${new_sha:0:7} now. Refusing it; ${name} stays on ${current_sha:0:7}."
+        log_error "${name}: ask the module's author why. If the change is expected: 'wb track ${name} --commit ${new_sha}'"
+        _wb_engine_hold_version "${name}" "${ref_label}" "${new_sha}" "its tag was moved to another commit" \
+            "moved-tag-refused" "${current_sha}" "${reason}"
+        return 1
     fi
 
     # ── Release cooldown (security review H3 tier 2; D77) ────────────────────
@@ -885,6 +933,7 @@ workbench_sync_module() {
     workbench_module_conf_set "${name}" PENDING_SHA ""
     workbench_module_conf_set "${name}" PENDING_SINCE ""
     workbench_module_conf_set "${name}" HELD_CORE_API ""
+    _wb_engine_clear_hold "${name}"
     _wb_adoption_log_event "adopt" "${name}" "${current_sha}" "${new_sha}" "${ref_label}" "${reason}"
 
     workbench_render_register_list "${name}"

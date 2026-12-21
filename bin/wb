@@ -156,7 +156,7 @@ SETUP & HOST-LEVEL CONVERGENCE
                                and how to come back.
 
 MANAGING MODULES
-  add <name>... | <name> <url> [--private] [--allow-hooks] [--allow-services] [--keep-files|--use-files] [--skip-layer <id>]
+  add <name>... | <name> <url> [--private] [--allow-hooks] [--allow-services] [--fork] [--keep-files|--use-files] [--skip-layer <id>]
                                Register + immediately sync a new module.
   remove <name> [--restore]    Deregister (content on disk is left alone,
                                unless --restore puts back what it replaced;
@@ -1132,7 +1132,7 @@ _wb_status_check_rendered_lists() {
 
 _wb_cmd_status() {
     local name mode ref sha enabled load_enabled registered hooks_pending held_core_api fast="no"
-    local status_manifest status_range status_api recorded
+    local status_manifest status_range status_api recorded held
     [[ "$(workbench_cadence_seconds)" -eq "${WORKBENCH_CADENCE_FAST_SECONDS}" ]] && fast="yes"
 
     # D138: what the running code provides. Every sync entry point restates
@@ -1161,6 +1161,12 @@ _wb_cmd_status() {
         held_core_api="$(workbench_module_conf_get "${name}" HELD_CORE_API "")"
         if [[ -n "${held_core_api}" ]]; then
             printf "  %s held: needs Core API %s — run 'wb update'\n" "${name}" "${held_core_api}"
+        fi
+        # D180: a newer version was refused.
+        held="$(workbench_module_conf_get "${name}" HELD_VERSION "")"
+        if [[ "${registered}" == "true" && -n "${held}" ]]; then
+            printf "  %s held: %s isn't installed, because %s. It stays on %s, which works as before\n" \
+                "${name}" "${held%%|*}" "${held##*|}" "${sha:0:7}"
         fi
         # D137: background services, only for a module that declares any.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
@@ -4405,7 +4411,7 @@ EOF
 
 _wb_help_add() {
     cat <<'EOF'
-Usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
+Usage: wb add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
        wb add <name> [--latest | --keep-version] [--keep-files | --use-files]   (a module you removed earlier)
 
@@ -4461,6 +4467,9 @@ the latest, and config you took out stays out.
                     services (user-level systemd units or launchd agents)
                     to be installed. Opt-in per module, per machine. See
                     'wb help services'.
+  --fork          Register a fork of an official module under its official
+                    name. Without it, an official name only goes with its
+                    official repository.
   --keep-files    Answer keep without asking.
   --use-files     Answer use: where you already have your own config for
                     something this module ships, use the module's version

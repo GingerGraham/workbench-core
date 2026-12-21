@@ -19,6 +19,13 @@ Persisted per module in `sync.conf` (`contracts/state-schema.md`):
 `wb track <name> --tag <t>` / `--commit <sha>`; each cycle re-confirms the
 pin still exists upstream but never advances it on its own.
 
+**A moved tag is refused** (docs/decisions-log.md D180). For `latest` and
+`tag:`, if the tag a host deployed (`TRACK_REF`) now names a commit other
+than `RESOLVED_SHA`, the sync refuses it, on every path (scheduled or
+interactive), and the module stays on the commit it has. `HELD_VERSION`
+records it for `wb status`. `wb track <name> --commit <sha>` accepts the new
+commit. `branch:` tracking is unaffected: a moving branch is its purpose.
+
 ## Ref resolution (§9.1)
 
 | Repo visibility | `TRACK_MODE` | Resolution | Fetch |

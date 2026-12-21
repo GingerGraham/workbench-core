@@ -30,6 +30,7 @@ log_error
 log_info
 log_warn
 wb
+workbench_canonical_repo
 workbench_is_load_enabled
 workbench_is_registered
 workbench_is_sync_enabled
@@ -42,6 +43,7 @@ workbench_module_conf_path
 workbench_module_conf_set
 workbench_module_current_dir
 workbench_module_dir
+workbench_module_repo
 workbench_modules_dir
 workbench_valid_module_name
 workbench_valid_repo_url

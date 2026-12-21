@@ -178,6 +178,7 @@ Useful options:
 | `--private` | The repository is private. Workbench creates a deploy key for it. |
 | `--allow-hooks` | Let the module run its own setup step after each update. Off unless you allow it. |
 | `--allow-services` | Let the module install the background services it declares. Off unless you allow it. See [`wb services`](#wb-services). |
+| `--fork` | Register a fork of an official module under its official name. Without it, a name such as `git` only goes with its own repository. |
 
 Adding back a module you removed doesn't need its URL again. Workbench shows the version you were on and the latest release, and asks which you want. `--latest` or `--keep-version` answers in advance.
 

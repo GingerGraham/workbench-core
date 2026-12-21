@@ -47,6 +47,9 @@ mkdir -p "${HOME}"
 services_count="$(yq '.services // [] | length' "${MANIFEST}")"
 add_flags="--allow-hooks"
 [[ "${services_count}" -gt 0 ]] && add_flags="--allow-hooks --allow-services"
+# A fork's PR is tested against the fork, under the official name (D180).
+# For an official repository --fork changes nothing.
+add_flags="${add_flags} --fork"
 
 # 1. wb add, pointed at the RESOLVED remote -- not the catalog default --
 #    so a fork PR is tested against the fork. --allow-hooks: exercise the
