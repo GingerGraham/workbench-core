@@ -169,7 +169,11 @@ workbench_list_syncable_modules() {
     command -v workbench_module_updates_itself &>/dev/null || source "${_wb_state_lib_dir}/../modules/origin.sh"
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
-        workbench_module_updates_itself "${name}" && printf '%s\n' "${name}"
+        # A consumer that stops reading early (grep -q, head) closes the pipe;
+        # stop quietly instead of printing a write error for every module left.
+        if workbench_module_updates_itself "${name}"; then
+            printf '%s\n' "${name}" 2>/dev/null || return 0
+        fi
     done < <(workbench_list_registered_modules)
 }
 
