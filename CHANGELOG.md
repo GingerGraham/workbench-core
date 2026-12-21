@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.41.1] - 2026-12-21
+
 ### Changed
 
 - **`wb tools list --status` says it can take a few seconds.** The table
