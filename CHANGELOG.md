@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-21
+
 ### Changed
 
 - **Updates are paused for modules added from elsewhere; `wb trust <name>`

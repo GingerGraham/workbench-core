@@ -9,7 +9,7 @@
 # second implementation of "fetch and register a module."
 
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/add.sh" "0.10.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/add.sh" "0.11.0" || true
 
 # workbench_cmd_add <name> [url] [--private] [--allow-hooks] [--allow-services] [--fork] [--accept-third-party] [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
 # workbench_cmd_add <name> <name>... [--keep-files | --use-files [--follow] [--yes]] [--skip-layer <id>]...
