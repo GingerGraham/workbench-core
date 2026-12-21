@@ -465,6 +465,8 @@ Every `register.shell` file is loaded into zsh as well as bash, and module CI te
 - `${BASH_SOURCE[0]}` is empty inside a function, so work out paths at the top level of the file, as `${BASH_SOURCE[0]:-$0}`;
 - a glob that matches nothing is an error, not a literal, so use `find` or check for matches first.
 
+A test that runs zsh and calls `compinit` should call `compinit -u`. A plain `compinit` audits the directories on `fpath` and, in a shell with no terminal, stops without defining `compdef` if any of them is writable by group or others. GitHub's `ubuntu-latest` image has `/usr/share/zsh` and its `vendor-completions` directory open like that, so the test fails there and passes on your own machine. `-u` accepts those directories without asking. Module code doesn't need to call `compinit` itself: `workbench_complete` loads it when it is missing (see [Tab completion for your commands](#tab-completion-for-your-commands)).
+
 Installer files are never loaded into the user's shell. `wb tools` runs them in bash, with `WORKBENCH_SHELL=bash`, whatever the user's shell is.
 
 An installer and its `installed-<name>` function see the user's `WORKBENCH_` settings from `settings.sh` and the overrides files, with or without `export`. Give a setting that your installer reads a `WORKBENCH_` name: any other variable reaches it only if the user exports it.

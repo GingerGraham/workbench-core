@@ -445,7 +445,7 @@ Four scripts in `tests/` fail CI on shell patterns that work in a quick
 test and break on a user's machine or a CI runner (D110, D124, D157, D165).
 Each is carried byte-for-byte by `workbench-core`, `workbench-template` and
 every module repo, so module CI's "structural tests" job runs them on
-ubuntu and macOS:
+ubuntu and macOS (ubuntu only for a documentation-only PR and on `main`):
 
 | Script | Fails on |
 |---|---|
@@ -881,7 +881,8 @@ A change that adds, removes or changes a function, alias, installer or setting u
 
 If this module has a `tests/` suite, run its `check-*.sh` scripts
 directly before pushing — `module-ci.yml` runs the same suite on
-`ubuntu-latest` and `macos-latest` (a documentation-only PR skips macOS).
+`ubuntu-latest` and `macos-latest`. A pull request that changes only
+documentation, and every run on `main`, runs `ubuntu-latest` only.
 Validate the manifest with
 `lib/manifest/validate.sh` from a `workbench-core` checkout (or let CI
 do it for you).
