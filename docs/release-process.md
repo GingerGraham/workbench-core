@@ -278,12 +278,6 @@ and changes nothing until run with `--apply`. Pass repository names to limit
 it. `workbench-template` isn't included, because nothing is released from it.
 A new module repository gets them as part of its creation.
 
-Each repository also still has an older ruleset, `Release Version Tags`, that
-lets admins and the App create, move and delete `v*` tags. GitHub applies
-every matching ruleset, so the two above narrow it, and once they are active
-it has no effect of its own. Remove it by hand once every repository has the
-two and a test release has worked; the script doesn't touch it.
-
 **Re-running a finalize job** after a failed publish is safe. A tag that
 already names this release commit is left alone, and one that names any other
 commit stops the job. A release that already exists is not created again.
