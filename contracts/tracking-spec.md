@@ -112,6 +112,15 @@ bad tag before it reaches every host. Interactive commands (`wb
 update`/`wb add`/`wb track`) adopt immediately, and `branch:`/`tag:`/
 `commit:` modes are unaffected — cooldown only applies to `latest`.
 
+**Immutable releases (docs/decisions-log.md D181):** for an official
+repository (core's own, or one in the shipped `modules.list`), a `latest`
+release is adopted only once GitHub reports a published release for its tag
+with `immutable: true`. Otherwise the module stays on its current commit,
+`HELD_VERSION` says why, and the next sync asks again. A `tag:` pin to a
+release that isn't immutable is adopted with a warning. `commit:`/`branch:`,
+a known version (`wb revert`), private and unofficial repositories are not
+asked. The check runs once per adoption, after the cooldown.
+
 ## Persistence & `WORKBENCH_TRACK_<MODULE>` (§9.5/D7)
 
 `sync.conf`'s `TRACK_MODE`/`TRACK_REF`/`RESOLVED_SHA` is the sole persistent

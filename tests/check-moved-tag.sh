@@ -90,6 +90,12 @@ else
     fail "HELD_VERSION is '${held}'"
 fi
 
+if bash "${REPO_ROOT}/bin/wb" status 2>&1 | grep "latest-mod held: the changed v1.0.0 isn't installed" >/dev/null; then
+    ok "wb status tells the refused v1.0.0 from the one in use"
+else
+    fail "wb status doesn't show the hold clearly"
+fi
+
 # A new release is a different tag, so it is adopted and clears the hold.
 commit_and_tag three v1.0.1
 workbench_sync_module latest-mod manual >/dev/null 2>&1

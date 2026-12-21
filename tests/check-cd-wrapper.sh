@@ -109,6 +109,7 @@ fi
 # normally have loaded) are not what this checks.
 lib_dir_checks="
 lib/modules/catalog.sh:_wb_catalog_lib_dir
+lib/modules/origin.sh:_wb_origin_lib_dir
 lib/manifest/parse.sh:_wb_manifest_lib_dir
 lib/ssh/bootstrap.sh:_wb_ssh_lib_dir
 lib/sync/scheduler.sh:_wb_scheduler_lib_dir

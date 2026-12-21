@@ -57,7 +57,8 @@ mkdir -p "${WORK}/impostor"
 git init -q -b main "${WORK}/impostor"
 
 out="$(bash "${WB}" add git "file://${WORK}/impostor" </dev/null 2>&1)"; rc=$?
-if [[ "${rc}" -eq 1 && "${out}" == *"name of an official workbench module"* && -z "$(registered_url git)" ]]; then
+if [[ "${rc}" -eq 1 && "${out}" == *"name of an official workbench module"* \
+    && "${out}" == *"'wb add git https://github.com/GingerGraham/workbench-git.git'"* && -z "$(registered_url git)" ]]; then
     ok "wb add git <other url>: refused, nothing registered"
 else
     fail "wb add git <other url>: rc=${rc}: ${out}"

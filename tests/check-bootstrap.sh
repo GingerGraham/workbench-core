@@ -98,6 +98,11 @@ case "\${url}" in
         # so this must not fall through to the tags-list pattern below.
         cp "\${MOCK_TARBALL}" "\${outfile}"
         ;;
+    */repos/*/releases/tags/*)
+        # D181: the release GitHub reports for a tag. MOCK_IMMUTABLE=false
+        # is a published release that isn't locked.
+        printf '{"tag_name": "x", "immutable": %s}' "\${MOCK_IMMUTABLE:-true}"
+        ;;
     */repos/*/tags*)
         if [[ "\${MOCK_TAGS_FAIL:-false}" == "true" ]]; then
             echo "mock curl: simulated tags-API failure" >&2
@@ -124,6 +129,7 @@ run_bootstrap() {
         HOME="${1}" XDG_DATA_HOME="${1}/data" \
         MOCK_TAGS_JSON="${2}" MOCK_MAIN_JSON="${WORK}/commits-main.json" \
         MOCK_URL_LOG="${MOCK_URL_LOG:-}" MOCK_TAGS_FAIL="${MOCK_TAGS_FAIL:-false}" \
+        MOCK_IMMUTABLE="${MOCK_IMMUTABLE:-true}" \
         bash "${BOOTSTRAP}"
 }
 
@@ -266,6 +272,26 @@ if [[ ! -f "${MODULE_DIR5}/sync.conf" ]]; then
     ok "tags-API failure: no sync.conf was written"
 else
     fail "tags-API failure: sync.conf was written despite the failure"
+fi
+
+# ── 5b. A release that isn't immutable is not installed (D181) ──────────────
+H5B="${WORK}/home5b"; mkdir -p "${H5B}"
+MODULE_DIR5B="${H5B}/data/workbench/modules/core"
+if MOCK_IMMUTABLE=false run_bootstrap "${H5B}" "${WORK}/tags-mixed.json" >"${WORK}/not-immutable-run.log" 2>&1; then
+    fail "not immutable: bootstrap.sh exited 0 — should refuse"
+    cat "${WORK}/not-immutable-run.log"
+else
+    ok "not immutable: bootstrap.sh exits non-zero"
+fi
+if grep -q "immutable release" "${WORK}/not-immutable-run.log"; then
+    ok "not immutable: the message says why"
+else
+    fail "not immutable: no explanation in the output"
+fi
+if [[ ! -d "${MODULE_DIR5B}/snapshots" && ! -f "${MODULE_DIR5B}/sync.conf" ]]; then
+    ok "not immutable: nothing was installed"
+else
+    fail "not immutable: bootstrap.sh installed something anyway"
 fi
 
 # ── 6. No `git` invoked anywhere in bootstrap.sh ────────────────────────────

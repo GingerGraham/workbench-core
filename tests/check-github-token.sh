@@ -44,6 +44,7 @@ done
 for a in "$@"; do
     case "${a}" in
         *codeload*) exit 1 ;;
+        https://api.github.com/*/releases/tags/*) printf '{"tag_name": "v9.9.9", "immutable": true}'; exit 0 ;;
         https://api.github.com/*/tags*) printf '[{"name": "v9.9.9", "commit": {"sha": "%s", "url": "x"}}]' "${FAKE_SHA}"; exit 0 ;;
         https://api.github.com/*/commits/*) printf '{"sha": "%s"}' "${FAKE_SHA}"; exit 0 ;;
     esac

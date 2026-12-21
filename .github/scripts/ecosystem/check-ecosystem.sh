@@ -9,6 +9,7 @@
 # core checkout under test, into an isolated HOME, and checks:
 #
 #   1. every module in 'full' is registered, with a RESOLVED_SHA;
+#   1b. each module's installed release is an immutable release (D181);
 #   2. interactive bash and zsh start with empty stderr (bash's two
 #      job-control lines aside) and a WORKBENCH_LOADER_PATH that names an
 #      existing file — with a bare PATH, then the runner's PATH;
@@ -115,6 +116,28 @@ if [[ -z "${unregistered}" ]]; then
 else
     fail "not registered, or no RESOLVED_SHA:${unregistered}"
     indent "" < "${SCRATCH}/install.log"
+fi
+
+# ── 1b. Every module's installed release is immutable (D181) ───────────────
+# 'wb install' only adopts an official release GitHub reports as immutable, so
+# this passing is expected. It names the repository when the setting was
+# turned off by accident, instead of leaving hosts to hold on it.
+_wb_require distribution/resolve.sh
+not_immutable=""
+for m in ${MODULES}; do
+    conf="${XDG_DATA_HOME}/workbench/modules/${m}/sync.conf"
+    tag="$(grep -E '^TRACK_REF=' "${conf}" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"')"
+    repo="$(grep -E '^REPO_URL=' "${conf}" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"')"
+    repo="${repo%.git}"
+    repo="${repo#https://github.com/}"
+    if ! workbench_release_is_immutable "${repo%%/*}" "${repo#*/}" "${tag}"; then
+        not_immutable="${not_immutable} ${m}(${tag:-no tag})"
+    fi
+done
+if [[ -z "${not_immutable}" ]]; then
+    ok "every module's installed release is an immutable release"
+else
+    fail "not an immutable release:${not_immutable} — turn on immutable releases in that repository's settings and cut a new release"
 fi
 
 # ── Shells ──────────────────────────────────────────────────────────────────

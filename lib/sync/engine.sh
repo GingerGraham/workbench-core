@@ -678,6 +678,15 @@ _wb_engine_clear_hold() {
     workbench_module_conf_set "$1" HELD_VERSION ""
 }
 
+# _wb_engine_require_origin
+# Loads the code that says where a module comes from (D181), by path so
+# the engine still works without bin/wb.
+_wb_engine_require_origin() {
+    command -v workbench_repo_is_official &>/dev/null && return 0
+    # shellcheck source=lib/modules/origin.sh
+    source "${_wb_engine_lib_dir}/../modules/origin.sh"
+}
+
 # _wb_tag_moved <ref-form> <ref-label> <new-sha> <deployed-sha> <deployed-ref>
 # True when the tag this module is deployed from now names another commit.
 # Pure: compares its arguments and reads nothing. A deployed sha can be an
@@ -727,6 +736,7 @@ workbench_sync_module() {
     fi
 
     _wb_engine_require_files
+    _wb_engine_require_origin
 
     local name="$1" reason="${2:-scheduled}" known_version="${3:-}"
     local mode resolved current_sha module_dir
@@ -813,6 +823,26 @@ workbench_sync_module() {
                 _wb_engine_services "${name}" "${reason}"
                 return 0
             fi
+        fi
+    fi
+
+    # ── Immutable release (D181) ──────────────────────────────────────────
+    # An official release counts only once GitHub has published it as
+    # immutable: from then on its tag can't move. Asked once per adoption.
+    local private_repo owner_repo
+    private_repo="$(workbench_module_conf_get "${name}" PRIVATE false)"
+    if [[ -z "${known_version}" && "${private_repo}" != "true" ]] \
+        && [[ "${ref_form}" == "latest" || "${ref_form}" == "tag" ]] \
+        && owner_repo="$(workbench_module_repo "${name}")" && workbench_repo_is_official "${owner_repo}"; then
+        owner_repo="${owner_repo#github.com/}"
+        if ! workbench_release_is_immutable "${owner_repo%%/*}" "${owner_repo#*/}" "${ref_label}"; then
+            if [[ "${ref_form}" == "latest" ]]; then
+                _wb_engine_hold_version "${name}" "${ref_label}" "${new_sha}" "GitHub hasn't confirmed it as an immutable release yet" \
+                    "not-immutable" "${current_sha}" "${reason}"
+                log_warn "${name}: ${ref_label} isn't confirmed as a published, immutable release yet — staying on ${current_sha:0:7}${current_sha:+, }will retry"
+                return 1
+            fi
+            log_warn "${name}: ${ref_label} is not an immutable release, so its tag could still be moved. Going on because you pinned it by name."
         fi
     fi
 
