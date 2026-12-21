@@ -9,6 +9,16 @@ When any of the content below needs to change, edit it here first,
 then propagate it to every module repo and to `workbench-template`,
 not the other way round.
 
+## Creating a module repository
+
+Before the first release, turn on **immutable releases** in the repository's
+settings, then apply the tag rulesets from core with
+`.github/scripts/ecosystem/apply-release-tag-rulesets.sh --apply <repo>`
+(`docs/decisions-log.md` D181). `wb` adopts an official module's `latest`
+release only once GitHub reports it as immutable, and only the release App
+may create `v*` tags. `module-release-finalize.yml` fails a release that
+isn't immutable.
+
 ## Commit, CI and release workflows
 
 Every module repo's `.github/workflows/ci.yml` is a thin caller of

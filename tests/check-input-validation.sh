@@ -215,6 +215,7 @@ cat > "${FAKE_BIN}/curl" <<'FAKE'
 for a in "$@"; do
     case "${a}" in
         *codeload*) echo "fetched" >> "${FAKE_CURL_LOG}"; exit 1 ;;
+        *api.github.com*/releases/tags/*) printf '{"tag_name": "v9.9.9", "immutable": true}'; exit 0 ;;
         *api.github.com*/tags*) printf '[{"name": "v9.9.9", "commit": {"sha": "../../../tmp/evil", "url": "x"}}]'; exit 0 ;;
     esac
 done

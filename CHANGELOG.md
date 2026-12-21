@@ -4,6 +4,36 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **An official release is adopted only once GitHub reports it as
+  immutable.** `wb` used to resolve the highest release tag whether or not
+  a release was ever published for it. For workbench's own modules, and for
+  core at install time, a new `latest` release now needs a published,
+  immutable release, which locks its tag to one commit. Until GitHub
+  confirms that, the module stays on the version it has, and `wb status`
+  says why. A version you pin by name still installs, with a warning.
+  Nothing changes on a host until it is about to adopt a new release.
+- **Only the release App creates `v*` tags.** Tag rulesets on every
+  workbench repository, applied by
+  `.github/scripts/ecosystem/apply-release-tag-rulesets.sh`.
+- **A release job can be re-run after a failure,** and fails if the
+  release isn't immutable.
+
+### Fixed
+
+- **A module's release after a recalled one is numbered correctly.**
+  Recalling a release deletes its tag, but GitHub never accepts that name
+  again, so the module's next release was numbered the same and couldn't be
+  published. It now counts on from the newest version in `CHANGELOG.md` as
+  well as the newest tag.
+- **`wb status` no longer contradicts itself for a moved tag.** It said a
+  module was on `v1.0.0` and, on the next line, that `v1.0.0` wasn't
+  installed. The second line now says "the changed v1.0.0".
+- **A refused `wb add git` names the official command.** Someone who removed
+  a look-alike `git` module and ran `wb add git` was told only to pick
+  another name or use `--fork`.
+
 ## [2.42.0] - 2026-12-21
 
 ### Added

@@ -112,7 +112,7 @@ ${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/adoption.log
 
 Append-only, tab-separated, one line per event, never rotated (≈120
 bytes/line): `<utc-iso8601>\t<event>\t<module>\t<old_sha>\t<new_sha>\t<ref>\t<reason>`.
-`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `hook-run`, `hook-failed`,
+`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `not-immutable` (an official `latest` release GitHub hasn't confirmed as immutable; one row per refused commit, D181), `hook-run`, `hook-failed`,
 `hook-deferred`, `services-approved`, `services-deferred` (the last two carry
 the old and new definition digests in the sha columns, D137). Written by `_wb_adoption_log_event`
 (`lib/sync/engine.sh`) — a local record of what this host adopted and ran,

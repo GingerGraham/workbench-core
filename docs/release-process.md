@@ -257,6 +257,46 @@ After the PR merges, open the `Release` run for the merge commit on
 `main`. If it failed on the CHANGELOG gate, fix it as described under "If
 a release fails" below; don't leave it for the next merge to find.
 
+## Release tags, re-runs and recall (docs/decisions-log.md D181)
+
+Immutable releases are on for every workbench repository. `wb` adopts an
+official module's `latest` release only once GitHub reports it as published
+and immutable, and both finalize workflows end by checking that. A release
+that isn't immutable fails the job; turn the setting on in the repository's
+settings and cut a new release.
+
+Two rulesets cover `refs/tags/v*` in core and every module repository:
+
+| Ruleset | Rules | Who may bypass |
+|---|---|---|
+| `release tags: created only by the release App` | creation, update | the release App |
+| `release tags: deleted only by an admin` | deletion | repository admins |
+
+`.github/scripts/ecosystem/apply-release-tag-rulesets.sh` creates or updates
+them. It needs a repository admin signed in to `gh`, prints what it would do,
+and changes nothing until run with `--apply`. Pass repository names to limit
+it. `workbench-template` isn't included, because nothing is released from it.
+A new module repository gets them as part of its creation.
+
+Each repository also still has an older ruleset, `Release Version Tags`, that
+lets admins and the App create, move and delete `v*` tags. GitHub applies
+every matching ruleset, so the two above narrow it, and once they are active
+it has no effect of its own. Remove it by hand once every repository has the
+two and a test release has worked; the script doesn't touch it.
+
+**Re-running a finalize job** after a failed publish is safe. A tag that
+already names this release commit is left alone, and one that names any other
+commit stops the job. A release that already exists is not created again.
+
+**Recalling a bad release** (during the cooldown window, D77): as an admin,
+delete the GitHub release, then its tag. Both steps are needed: GitHub won't
+delete the tag while its release exists, and hosts find the latest version
+from tags. The version number can never be used again, so the fix gets the
+next one. A module's next version counts on from the newest of its latest tag
+and the newest version in `CHANGELOG.md` (the recalled version is still
+listed there), so a recalled `v1.9.2` is followed by `v1.9.3`. Core counts
+from `VERSION`.
+
 ## If a release fails
 
 - **`ci` job red**: this is a real problem with the code on `main`, not the

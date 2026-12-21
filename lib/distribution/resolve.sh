@@ -198,6 +198,22 @@ workbench_resolve_commit_public() {
     printf '%s\n' "${sha}"
 }
 
+# workbench_release_is_immutable <owner> <repo> <tag>
+# True when GitHub has a published release for <tag> and reports it as
+# immutable, which locks the tag to its commit. False for "no such release",
+# "not immutable" and "couldn't ask" alike: callers wait and try again.
+#
+# The pattern can't match text in the release notes. Inside a JSON string a
+# quote is written \", so "immutable" with a bare closing quote is a key.
+workbench_release_is_immutable() {
+    local owner="$1" repo="$2" tag="$3" body
+    case "${tag}" in
+        ''|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    body="$(_wb_gh_curl "https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}")" || return 1
+    grep -E '"immutable"[[:space:]]*:[[:space:]]*true' <<< "${body}" >/dev/null
+}
+
 # ── Private / dev (git ls-remote) resolution ─────────────────────────────────
 # Cheap, read-only — no clone. Used for any private repo (all track modes)
 # and any branch:-tracked repo, public or private (docs/architecture.md §9.1).

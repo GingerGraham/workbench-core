@@ -99,6 +99,14 @@ _is_commit_sha() {
     [[ "$1" =~ ^[0-9a-f]{40}$ ]]
 }
 
+# _release_is_immutable <tag> — duplicated from lib/distribution/resolve.sh's
+# workbench_release_is_immutable (D181).
+_release_is_immutable() {
+    local body
+    body="$(_gh_curl "https://api.github.com/repos/${OWNER}/${REPO}/releases/tags/$1")" || return 1
+    grep -E '"immutable"[[:space:]]*:[[:space:]]*true' <<< "${body}" >/dev/null
+}
+
 # _is_clean_tag / _cmp — duplicated (minimal) from lib/core/semver.sh's
 # _wb_semver_is_clean_tag / _wb_semver_cmp: only clean, three-segment tags,
 # optionally v-prefixed, participate in `latest` resolution
@@ -366,6 +374,13 @@ main() {
             | grep -oE '"(name|sha)"[[:space:]]*:[[:space:]]*"[^"]*"' \
             | sed -E 's/^"(name|sha)"[[:space:]]*:[[:space:]]*"([^"]*)"$/\2/' \
             | awk 'NR % 2 == 1 { name = $0; next } { print name "|" $0 }')
+    fi
+
+    # Core's own release must be published and immutable before it is
+    # installed, the same rule lib/sync/engine.sh applies (D181).
+    if [[ -n "${_best_tag}" ]] && ! _release_is_immutable "${_best_tag}"; then
+        log "ERROR: ${_best_tag} isn't confirmed as a published, immutable release. If it was tagged in the last few minutes, try again shortly."
+        exit 1
     fi
 
     if [[ -n "${_best_tag}" ]]; then

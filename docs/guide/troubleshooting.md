@@ -73,6 +73,14 @@ wb track <name> --commit <sha>
 
 Run `wb track <name> --latest` afterwards to follow releases again. A new release tag is installed as usual and clears the hold.
 
+## A module says a release "isn't confirmed as a published, immutable release yet"
+
+For workbench's own modules, a new release is installed only once GitHub reports it as a published, immutable release. Until then the module stays on the version it has, which works as before, and `wb status` shows it as held with the reason.
+
+This usually clears by itself within minutes of a release. Run `wb update <name>` to ask again. If it persists, the release may not have been published properly. Tell the module's author.
+
+A release you pinned by name, such as `wb track <name> --tag v0.2.0`, still installs, with a warning, when it predates immutable releases.
+
 ## A private module won't update
 
 - Workbench created a public key at `~/.ssh/workbench-<name>.pub`. Check it's added to the repository on GitHub as a deploy key, without write access.

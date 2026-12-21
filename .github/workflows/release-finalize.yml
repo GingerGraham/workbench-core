@@ -51,8 +51,17 @@ jobs:
         env:
           NEW_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git tag -a "v${NEW_VERSION}" -m "v${NEW_VERSION}"
-          git push origin "v${NEW_VERSION}"
+          # A re-run after a failed publish finds the tag already pushed. That
+          # is fine for this commit and an error for any other (D181).
+          existing="$(git ls-remote origin "refs/tags/v${NEW_VERSION}^{}" | awk '{print $1}')"
+          if [[ -n "${existing}" && "${existing}" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::v${NEW_VERSION} already names ${existing}, not this release commit"
+            exit 1
+          fi
+          if [[ -z "${existing}" ]]; then
+            git tag -a "v${NEW_VERSION}" -m "v${NEW_VERSION}"
+            git push origin "v${NEW_VERSION}"
+          fi
 
       - name: Create GitHub Release
         env:
@@ -61,4 +70,23 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           printf '%s\n' "${PR_BODY}" > release-notes.md
-          gh release create "v${NEW_VERSION}" --title "v${NEW_VERSION}" --notes-file release-notes.md
+          if gh release view "v${NEW_VERSION}" >/dev/null 2>&1; then
+            echo "v${NEW_VERSION} is already published"
+          else
+            gh release create "v${NEW_VERSION}" --verify-tag --title "v${NEW_VERSION}" --notes-file release-notes.md
+          fi
+
+      # Hosts adopt a release only once GitHub reports it as immutable
+      # (D181), so a release that isn't would never reach anyone.
+      - name: Check the release is immutable
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NEW_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            immutable="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${NEW_VERSION}" --jq .immutable || true)"
+            [[ "${immutable}" == "true" ]] && exit 0
+            sleep 10
+          done
+          echo "::error::v${NEW_VERSION} is not immutable. Turn on immutable releases in this repository's settings, then cut a new release."
+          exit 1

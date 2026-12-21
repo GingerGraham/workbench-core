@@ -1165,6 +1165,10 @@ _wb_cmd_status() {
         # D180: a newer version was refused.
         held="$(workbench_module_conf_get "${name}" HELD_VERSION "")"
         if [[ "${registered}" == "true" && -n "${held}" ]]; then
+            # A moved tag has the name of the version in use.
+            if [[ "${held%%|*}" == "${ref}" ]]; then
+                held="the changed ${held}"
+            fi
             printf "  %s held: %s isn't installed, because %s. It stays on %s, which works as before\n" \
                 "${name}" "${held%%|*}" "${held##*|}" "${sha:0:7}"
         fi

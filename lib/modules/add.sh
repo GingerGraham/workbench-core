@@ -169,6 +169,7 @@ workbench_cmd_add() {
     # record, so that one is checked too.
     if [[ "${fork}" != "true" ]] && ! _wb_add_name_is_free "${name}" "${url}"; then
         log_error "wb add: '${name}' is the name of an official workbench module, and ${url:-the repository on record for it} isn't that module's repository. Nothing was changed."
+        log_error "wb add: for workbench's own '${name}': 'wb add ${name} $(workbench_catalog_shipped_url "${name}")'"
         log_error "wb add: for a different module, use another name. To run a fork under this name: 'wb add ${name} <url> --fork'"
         return 1
     fi

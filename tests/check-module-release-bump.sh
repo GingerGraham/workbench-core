@@ -154,6 +154,40 @@ else
     ok "CHANGELOG gate still blocks a manual dispatch when real qualifying commits exist and weren't documented"
 fi
 
+# 6. A recalled release: v1.1.0 is in CHANGELOG.md, but its tag was deleted.
+#    GitHub won't accept v1.1.0 again, so the fix has to be numbered after it.
+(
+    cd "${FIXTURE}" || exit 1
+    git checkout -q -f -B main v1.0.0
+    printf '# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2026-01-02\n\n## [1.0.0] - 2026-01-01\n' > CHANGELOG.md
+    git add -A
+    git commit -q -m "chore(release): v1.1.0"
+    echo "the fix" >> README-placeholder.md
+    git add -A
+    git commit -q -m "fix: what was wrong with v1.1.0"
+)
+PLAN_RECALLED="$(cd "${FIXTURE}" && "${MODULE_RELEASE_DIR}/compute-bump.sh" 2>/dev/null)"
+if [[ "${PLAN_RECALLED}" == "OVERALL|1.1.0|1.1.1|patch|"* ]]; then
+    ok "the release after a recalled v1.1.0 is v1.1.1"
+else
+    fail "wrong version after a recalled release: ${PLAN_RECALLED}"
+fi
+
+# 7. CHANGELOG.md behind the tag: the tag decides.
+(
+    cd "${FIXTURE}" || exit 1
+    git tag -a v1.10.0 -m v1.10.0
+    echo "another fix" >> README-placeholder.md
+    git add -A
+    git commit -q -m "fix: another"
+)
+PLAN_TAG_AHEAD="$(cd "${FIXTURE}" && "${MODULE_RELEASE_DIR}/compute-bump.sh" 2>/dev/null)"
+if [[ "${PLAN_TAG_AHEAD}" == "OVERALL|1.10.0|1.10.1|patch|"* ]]; then
+    ok "a tag newer than CHANGELOG.md still sets the version"
+else
+    fail "wrong version when the tag is ahead: ${PLAN_TAG_AHEAD}"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

@@ -39,9 +39,14 @@ worth reporting against specifically:
   (`docs/decisions-log.md` D180). Official module names (`git`, `ssh`, …
   and `core`) can only be registered from their own repositories, unless
   `wb add --fork` says otherwise.
-- **Releases are not signed.** Trust in a release rests on GitHub's tags
-  and the release cooldown (`docs/decisions-log.md` D77), not on a
-  signature workbench checks.
+- **Official releases are immutable, and only the release App tags.**
+  `wb` adopts an official module's `latest` release, and `bootstrap.sh`
+  installs core's, only once GitHub reports the release as published and
+  immutable, so its tag can't move. Tags matching `v*` can be created only
+  by the release App, through repository rulesets
+  (`docs/decisions-log.md` D181). Workbench still checks no signature of
+  its own: the release cooldown (D77) and GitHub's records are what it
+  relies on.
 - **Private repos use SSH deploy keys** (`lib/ssh/bootstrap.sh`); public
   `branch:`-tracked modules use `git` over HTTPS. Both shallow-clone and
   discard rather than keep a persistent checkout.
