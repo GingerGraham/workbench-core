@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.46.1] - 2026-12-22
+
 ### Changed
 
 - **`wb status` no longer says where a machine's policy file is** when it
