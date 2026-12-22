@@ -269,11 +269,11 @@ _workbench_release_version() {
 # nothing instead of triggering nounset. CI runs bash 4+ and would not have
 # caught this.
 _workbench_register_script_version() {
-    local path="$1" version="$2" entry
+    local script="$1" version="$2" entry
     for entry in "${_WB_SCRIPT_VERSIONS[@]+"${_WB_SCRIPT_VERSIONS[@]}"}"; do
-        [[ "${entry%%|*}" == "${path}" ]] && return 0
+        [[ "${entry%%|*}" == "${script}" ]] && return 0
     done
-    _WB_SCRIPT_VERSIONS+=("${path}|${version}")
+    _WB_SCRIPT_VERSIONS+=("${script}|${version}")
 }
 
 # _workbench_script_version_registered <path>

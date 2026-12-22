@@ -463,7 +463,8 @@ Every `register.shell` file is loaded into zsh as well as bash, and module CI te
 - arrays start at 1;
 - `shopt`, `read -a` and `compgen` don't exist, so use them only inside a bash-only branch;
 - `${BASH_SOURCE[0]}` is empty inside a function, so work out paths at the top level of the file, as `${BASH_SOURCE[0]:-$0}`;
-- a glob that matches nothing is an error, not a literal, so use `find` or check for matches first.
+- a glob that matches nothing is an error, not a literal, so use `find` or check for matches first;
+- a function's local variable keeps the special meaning of a zsh parameter with the same name. `local path` is tied to `PATH`, so assigning to it empties `PATH` until the function returns, and the next command is "not found". Don't use `path`, `status`, `argv`, `fpath`, `cdpath`, `manpath` or `pipestatus` as variable names in these files; `repo_path` or `file_path` are fine.
 
 A test that runs zsh and calls `compinit` should call `compinit -u`. A plain `compinit` audits the directories on `fpath` and, in a shell with no terminal, stops without defining `compdef` if any of them is writable by group or others. GitHub's `ubuntu-latest` image has `/usr/share/zsh` and its `vendor-completions` directory open like that, so the test fails there and passes on your own machine. `-u` accepts those directories without asking. Module code doesn't need to call `compinit` itself: `workbench_complete` loads it when it is missing (see [Tab completion for your commands](#tab-completion-for-your-commands)).
 

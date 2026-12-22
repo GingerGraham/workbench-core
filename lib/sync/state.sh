@@ -252,32 +252,32 @@ workbench_valid_repo_url() {
 # path with '..', '//', '?', '#' or '%', or a GitHub path that isn't exactly
 # <owner>/<repo>. Callers treat that as "not a known repository".
 workbench_canonical_repo() {
-    local url="$1" rest authority path host
+    local url="$1" rest authority repo_path host
     url="${url%/}"
     case "${url}" in
         file://*)          printf 'file:%s\n' "${url#file://}"; return 0 ;;
         /*)                printf 'file:%s\n' "${url}"; return 0 ;;
-        https://*|ssh://*) rest="${url#*://}"; authority="${rest%%/*}"; path="${rest#*/}" ;;
-        git@*:*)           authority="${url%%:*}"; path="${url#*:}"; path="${path#/}" ;;
+        https://*|ssh://*) rest="${url#*://}"; authority="${rest%%/*}"; repo_path="${rest#*/}" ;;
+        git@*:*)           authority="${url%%:*}"; repo_path="${url#*:}"; repo_path="${repo_path#/}" ;;
         *)                 return 1 ;;
     esac
     # Everything up to the last '@' is a user name or a credential. The host
     # is what follows: https://github.com@example.org/ is example.org.
     host="$(printf '%s' "${authority##*@}" | tr '[:upper:]' '[:lower:]')"
-    path="${path%.git}"
-    [[ -n "${host}" && -n "${path}" && "${path}" != "${rest:-}" ]] || return 1
-    case "/${path}/" in
+    repo_path="${repo_path%.git}"
+    [[ -n "${host}" && -n "${repo_path}" && "${repo_path}" != "${rest:-}" ]] || return 1
+    case "/${repo_path}/" in
         *//*|*/../*|*/./*|*[?#%\\]*) return 1 ;;
     esac
     if [[ "${host}" == "github.com" ]]; then
-        case "${path}" in
+        case "${repo_path}" in
             */*/*) return 1 ;;
             */*)   ;;
             *)     return 1 ;;
         esac
-        path="$(printf '%s' "${path}" | tr '[:upper:]' '[:lower:]')"
+        repo_path="$(printf '%s' "${repo_path}" | tr '[:upper:]' '[:lower:]')"
     fi
-    printf '%s/%s\n' "${host}" "${path}"
+    printf '%s/%s\n' "${host}" "${repo_path}"
 }
 
 # workbench_module_repo <name>
