@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.45.1] - 2026-12-22
+
 ### Fixed
 
 - **With a policy file, zsh shells printed `tr: command not found` for each
