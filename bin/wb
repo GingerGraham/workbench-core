@@ -174,6 +174,9 @@ MANAGING MODULES
                                Let a module that isn't one of workbench's own
                                update itself. No name lists where every
                                module comes from.
+  policy check [--file <path>] [<url>...]
+                               What /etc/workbench/policy.conf allows,
+                               refuses and trusts on this machine.
   dev [<name>]                 Guided, interactive prompt wrapping 'track'.
   sync enable|disable [<name>]
                                Turn updates for a module on/off —
@@ -1174,7 +1177,7 @@ _wb_status_check_rendered_lists() {
 
 _wb_cmd_status() {
     local name mode ref sha enabled load_enabled registered hooks_pending held_core_api fast="no"
-    local status_manifest status_range status_api recorded held
+    local status_manifest status_range status_api recorded held blocked policy_problem
     _wb_engine_require_origin
     [[ "$(workbench_cadence_seconds)" -eq "${WORKBENCH_CADENCE_FAST_SECONDS}" ]] && fast="yes"
 
@@ -1187,9 +1190,17 @@ _wb_cmd_status() {
     if recorded="$(_workbench_core_api_recorded_drift)"; then
         printf "  the version file still records Core API %s; the next 'wb update' or 'wb apply' rewrites it\n" "${recorded}"
     fi
+    policy_problem="$(workbench_policy_problem)"
+    if [[ -n "${policy_problem}" ]]; then
+        printf "  %s can't be used: %s. Modules can't be added or updated until it is fixed; the ones you have keep working\n" \
+            "$(workbench_policy_file)" "${policy_problem}"
+    elif workbench_policy_report_only; then
+        printf "  %s is in report mode: it refuses and trusts nothing. 'wb policy check' shows what it would do\n" \
+            "$(workbench_policy_file)"
+    fi
     echo
 
-    printf '%-20s %-10s %-20s %-10s %-10s %-6s %-10s %-14s\n' "MODULE" "MODE" "REF" "SHA" "SYNC" "LOAD" "REGISTERED" "HOOKS_PENDING"
+    printf '%-20s %-10s %-20s %-10s %-10s %-7s %-10s %-14s\n' "MODULE" "MODE" "REF" "SHA" "SYNC" "LOAD" "REGISTERED" "HOOKS_PENDING"
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
         mode="$(workbench_module_conf_get "${name}" TRACK_MODE latest)"
@@ -1200,10 +1211,13 @@ _wb_cmd_status() {
         hooks_pending="$(workbench_module_conf_get "${name}" HOOKS_PENDING false)"
         load_enabled="$(workbench_module_conf_get "${name}" LOAD_ENABLED true)"
         # D182: show what happens, not only what is set.
-        if [[ "${registered}" == "true" ]] && workbench_module_is_paused "${name}"; then
-            enabled="paused"
+        if [[ "${registered}" == "true" ]]; then
+            workbench_module_is_paused "${name}" && enabled="paused"
+            if [[ -z "${policy_problem}" ]] && blocked="$(workbench_module_block_line "${name}")"; then
+                load_enabled="blocked"
+            fi
         fi
-        printf '%-20s %-10s %-20s %-10s %-10s %-6s %-10s %-14s\n' "${name}" "${mode}" "${ref:--}" "${sha:0:10}" "${enabled}" "${load_enabled}" "${registered}" "${hooks_pending}"
+        printf '%-20s %-10s %-20s %-10s %-10s %-7s %-10s %-14s\n' "${name}" "${mode}" "${ref:--}" "${sha:0:10}" "${enabled}" "${load_enabled}" "${registered}" "${hooks_pending}"
         # D91: a newer release this host's Core API can't run yet.
         held_core_api="$(workbench_module_conf_get "${name}" HELD_CORE_API "")"
         if [[ -n "${held_core_api}" ]]; then
@@ -1219,9 +1233,14 @@ _wb_cmd_status() {
             printf "  %s held: %s isn't installed, because %s. It stays on %s, which works as before\n" \
                 "${name}" "${held%%|*}" "${held##*|}" "${sha:0:7}"
         fi
-        if [[ "${enabled}" == "paused" ]]; then
+        if [[ "${load_enabled}" == "blocked" ]]; then
+            printf "  %s blocked: new shells don't load it, because: %s\n" "${name}" "${blocked}"
+        elif [[ "${enabled}" == "paused" ]]; then
             printf "  %s paused: it isn't a workbench module and you haven't trusted it, so it updates only when you run 'wb update %s'. 'wb trust %s' makes updates automatic\n" \
                 "${name}" "${name}" "${name}"
+        fi
+        if [[ "${registered}" == "true" ]] && blocked="$(workbench_module_report_refusal "${name}")"; then
+            printf "  %s would be blocked: %s (report mode)\n" "${name}" "${blocked}"
         fi
         # D137: background services, only for a module that declares any.
         if [[ "${registered}" == "true" && "${name}" != "core" ]]; then
@@ -1449,6 +1468,8 @@ _wb_cmd_functions_impl() {
     local _wb_fn_term _wb_fn_is_module
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
+        # A refused module's files aren't sourced here either (D183).
+        workbench_module_is_refused "${name}" && continue
 
         # A term equal to this module's name selects the whole module.
         _wb_fn_is_module="false"
@@ -4645,6 +4666,27 @@ both.
 EOF
 }
 
+_wb_help_policy() {
+    cat <<'EOF'
+Usage: wb policy check [--file <path>] [<url>...]
+
+What /etc/workbench/policy.conf, the file a machine's administrator writes,
+allows, refuses and trusts. Changes nothing.
+
+It says whether the file is in use, in report mode, missing or broken, then
+gives a verdict for each of your modules and for each <url> you name.
+
+  --file <path>   Check a policy file that isn't installed yet, as if it
+                  were. Ownership isn't checked: once installed, the file and
+                  /etc/workbench must belong to root and be writable only by
+                  root.
+
+Exits 0 when the file is usable or absent, 1 when it can't be used.
+
+docs/guide/managed-machines.md has every rule, with examples.
+EOF
+}
+
 _wb_help_trust() {
     cat <<'EOF'
 Usage: wb trust                    Where each module comes from
@@ -5194,6 +5236,7 @@ _wb_cmd_help() {
         uninstall)  _wb_help_uninstall ;;
         track)      _wb_help_track ;;
         trust)      _wb_help_trust ;;
+        policy)     _wb_help_policy ;;
         dev)        _wb_help_dev ;;
         sync)       _wb_help_sync ;;
         load)       _wb_help_load ;;
@@ -5290,7 +5333,7 @@ fi
 # with any 'wb apply' it starts: the background timer doesn't run the user's
 # shell code.
 case "${_wb_cmd}" in
-    install|apply|add|remove|revert|uninstall|track|trust|dev|load|scheduler|services|update|status|functions|tools|module|files|version)
+    install|apply|add|remove|revert|uninstall|track|trust|policy|dev|load|scheduler|services|update|status|functions|tools|module|files|version)
         _wb_settings_import ;;
     sync)
         if [[ "${1:-}" == "run-if-due" ]]; then
@@ -5299,6 +5342,14 @@ case "${_wb_cmd}" in
             _wb_settings_import
         fi
         ;;
+esac
+
+# D183: a module the policy or the withdrawn list now refuses stops running
+# background services, and starts them again when that lifts. Not on every
+# Tab press or help screen.
+case "${_wb_cmd}" in
+    ""|help|-h|--help|completion|__complete|reload) ;;
+    *) _wb_engine_policy_services || true ;;
 esac
 
 case "${_wb_cmd}" in
@@ -5310,6 +5361,7 @@ case "${_wb_cmd}" in
     uninstall)  _wb_require modules/uninstall.sh; workbench_cmd_uninstall "$@" ;;
     track)      _wb_require modules/track.sh; workbench_cmd_track "$@" ;;
     trust)      _wb_engine_require_origin; workbench_cmd_trust "$@" ;;
+    policy)     _wb_engine_require_origin; _wb_require modules/policy-check.sh; workbench_cmd_policy "$@" ;;
     dev)        _wb_require modules/dev.sh; workbench_cmd_dev "$@" ;;
     sync)       _wb_cmd_sync "$@" ;;
     load)       _wb_cmd_load "$@" ;;

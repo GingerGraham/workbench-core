@@ -5,7 +5,8 @@
 # Every registered module has one origin:
 #   official     its repository is core's own or one core ships in
 #                lib/modules/modules.list
-#   trusted      any other repository the user has named with 'wb trust'
+#   trusted      any other repository the user has named with 'wb trust',
+#                or that /etc/workbench/policy.conf trusts (D183)
 #   third-party  everything else
 #
 # Origin is worked out from the repository url each time it is asked for and
@@ -14,6 +15,10 @@
 # can't make a repository official.
 
 _wb_origin_lib_dir="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
+# Origin depends on the administrator's trust rules (D183), so whatever
+# loads this file gets them too.
+# shellcheck source=lib/modules/policy.sh
+command -v workbench_policy_trusts_repo &>/dev/null || source "${_wb_origin_lib_dir}/policy.sh"
 # shellcheck disable=SC2015
 command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/origin.sh" "0.3.0" || true
 
@@ -50,7 +55,8 @@ workbench_module_origin() {
     fi
     if workbench_repo_is_official "${repo}"; then
         printf 'official\n'
-    elif [[ "$(workbench_module_conf_get "${name}" TRUSTED_REPO "")" == "${repo}" ]]; then
+    elif [[ "$(workbench_module_conf_get "${name}" TRUSTED_REPO "")" == "${repo}" ]] \
+        || workbench_policy_trusts_repo "${repo}"; then
         printf 'trusted\n'
     else
         printf 'third-party\n'

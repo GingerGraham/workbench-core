@@ -1331,6 +1331,10 @@ _wb_installer_known() {
         if command -v workbench_is_registered &>/dev/null; then
             workbench_is_registered "${_module}" || continue
         fi
+        # Never suggest installing from a module this machine refuses (D183).
+        if command -v workbench_module_is_refused &>/dev/null && workbench_module_is_refused "${_module}"; then
+            continue
+        fi
         return 0
     done
     return 1
@@ -1755,6 +1759,15 @@ _wb_module_getter() {
         _root="${WORKBENCH_MODULES_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/modules}"
     fi
     _dir="${_root}/${_module}"
+
+    # A getter defined before the module was refused (D183): don't source its
+    # files now.
+    if command -v workbench_module_is_refused &>/dev/null && workbench_module_is_refused "${_module}"; then
+        echo
+        echo "[INFO] ${_module}: not loaded — this machine's policy refuses it. See 'wb status'."
+        echo
+        return 0
+    fi
 
     if [[ -f "${_dir}/getters.list" ]]; then
         while IFS='|' read -r _line_fn _line_label; do

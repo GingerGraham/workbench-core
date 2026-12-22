@@ -39,6 +39,8 @@ _wb_ask_yes() {
 workbench_accept_new_module() {
     local name="$1"
     [[ "$(workbench_module_conf_get "${name}" ACCEPT_PENDING "")" == "true" ]] || return 0
+    # The administrator trusting it since counts as the yes (D183).
+    [[ "$(workbench_module_origin "${name}")" == "third-party" ]] || return 0
     if ! _wb_have_tty; then
         log_warn "${name}: it isn't a workbench module, nobody has said yes to it yet, and there's no terminal to ask on. Run 'wb update ${name}' from a terminal."
         return 1
@@ -102,7 +104,7 @@ workbench_review_update() {
 
 # workbench_cmd_trust [<name> [--yes] | --revoke <name>]
 workbench_cmd_trust() {
-    local name="" revoke="false" yes="false" a repo origin
+    local name="" revoke="false" yes="false" a repo origin refusal note
     for a in "$@"; do
         case "${a}" in
             --revoke) revoke="true" ;;
@@ -127,7 +129,9 @@ workbench_cmd_trust() {
         while IFS= read -r name; do
             [[ -z "${name}" ]] && continue
             repo="$(workbench_module_repo "${name}")" || repo="$(workbench_module_conf_get "${name}" REPO_URL -)"
-            printf '%-20s %-12s %s\n' "${name}" "$(workbench_module_origin "${name}")" "${repo}"
+            note=""
+            workbench_policy_trusts_repo "${repo}" && note="  (by $(workbench_policy_file))"
+            printf '%-20s %-12s %s%s\n' "${name}" "$(workbench_module_origin "${name}")" "${repo}" "${note}"
         done < <(workbench_list_registered_modules)
         return 0
     fi
@@ -144,17 +148,40 @@ workbench_cmd_trust() {
             return 0
         fi
         workbench_module_conf_set "${name}" TRUSTED_REPO ""
+        if workbench_policy_trusts_repo "$(workbench_module_repo "${name}")"; then
+            log_info "wb trust: $(workbench_policy_file) trusts '${name}' for everyone on this machine, so it still updates itself. 'wb sync disable ${name}' stops that for you."
+            return 0
+        fi
         log_info "wb trust: '${name}' is no longer trusted. It keeps working on its current version, and updates only when you run 'wb update ${name}'."
         return 0
     fi
 
     case "${origin}" in
         official) log_info "wb trust: '${name}' is an official workbench module — nothing to do"; return 0 ;;
-        trusted)  log_info "wb trust: '${name}' is already trusted — no-op"; return 0 ;;
+        trusted)
+            if workbench_policy_trusts_repo "$(workbench_module_repo "${name}")"; then
+                log_info "wb trust: $(workbench_policy_file) already trusts '${name}' — no-op"
+            else
+                log_info "wb trust: '${name}' is already trusted — no-op"
+            fi
+            return 0
+            ;;
     esac
     if ! repo="$(workbench_module_repo "${name}")"; then
         log_error "wb trust: can't tell which repository '${name}' comes from ($(workbench_module_conf_get "${name}" REPO_URL "no url on record")) — not trusting it"
         return 1
+    fi
+    # Trust never widens what the administrator allows.
+    refusal="$(workbench_policy_problem)"
+    if [[ -n "${refusal}" ]]; then
+        log_error "wb trust: $(workbench_policy_file) can't be used: ${refusal}. Nothing was changed."
+        return 1
+    fi
+    if refusal="$(workbench_module_refusal "${name}" "$(workbench_module_conf_get "${name}" RESOLVED_SHA "")")"; then
+        log_error "wb trust: ${repo} isn't allowed on this machine: ${refusal}. Nothing was changed."
+        return 1
+    elif refusal="$(workbench_module_report_refusal "${name}")"; then
+        log_warn "wb trust: $(workbench_policy_file) would refuse ${repo}: ${refusal}. It is in report mode, so this goes ahead."
     fi
     if [[ "${yes}" != "true" ]]; then
         if ! _wb_have_tty; then

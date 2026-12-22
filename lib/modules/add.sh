@@ -206,8 +206,14 @@ workbench_cmd_add() {
 
     _wb_engine_require_origin
     repo="$(workbench_canonical_repo "${url}")" || repo=""
-    workbench_repo_is_official "${repo}" && origin="official"
-    if [[ "${origin}" != "official" && "${accept}" != "true" ]] && ! _wb_have_tty; then
+    if workbench_repo_is_official "${repo}"; then
+        origin="official"
+    elif workbench_policy_trusts_repo "${repo}"; then
+        # The administrator vouched for it: no question (D183).
+        origin="trusted"
+    fi
+    _wb_add_is_allowed "${url}" "${repo}" || return 1
+    if [[ "${origin}" == "third-party" && "${accept}" != "true" ]] && ! _wb_have_tty; then
         log_error "wb add: '${name}' is not an official workbench module, and there's no terminal to confirm on — re-run with --accept-third-party. Nothing was changed."
         return 1
     fi
@@ -226,7 +232,7 @@ workbench_cmd_add() {
     fi
     # Written before REGISTERED, and cleared only by a yes: if this command
     # stops before the question, or can't fetch, the next one still asks (D182).
-    if [[ "${origin}" != "official" && "${accept}" != "true" ]]; then
+    if [[ "${origin}" == "third-party" && "${accept}" != "true" ]]; then
         workbench_module_conf_set "${name}" ACCEPT_PENDING "true"
     else
         workbench_module_conf_set "${name}" ACCEPT_PENDING ""
@@ -237,7 +243,7 @@ workbench_cmd_add() {
     workbench_module_conf_set "${name}" REGISTERED "true"
     workbench_module_conf_set "${name}" SYNC_ENABLED "true"
     workbench_module_conf_set "${name}" ALLOW_HOOKS "${allow_hooks}"
-    [[ "${origin}" == "official" ]] || workbench_module_conf_set "${name}" PAUSE_NOTED "true"
+    [[ "${origin}" != "third-party" ]] || workbench_module_conf_set "${name}" PAUSE_NOTED "true"
     _wb_add_allow_services "${name}" "${allow_services}"
 
     if [[ -n "${skip_layers}" ]]; then
@@ -259,6 +265,11 @@ workbench_cmd_add() {
     _workbench_sync_version_facts
     rc=0
     workbench_sync_module "${name}" "stage" || rc=$?
+    if [[ "${rc}" -eq 4 ]]; then
+        _wb_add_discard "${name}" "${is_new}"
+        log_error "wb add: '${name}' was not added"
+        return 1
+    fi
     if [[ "${rc}" -eq 0 ]] && ! workbench_accept_new_module "${name}"; then
         _wb_add_discard "${name}" "${is_new}"
         log_info "wb add: '${name}' was not added"
@@ -281,6 +292,27 @@ workbench_cmd_add() {
         3) return 0 ;;
         *) log_warn "wb add: '${name}' registered; not everything was deployed — see above ('wb files status')"; return "${rc}" ;;
     esac
+}
+
+# _wb_add_is_allowed <url> <canonical-repo>
+# The administrator's policy (D183), checked before anything is fetched.
+# Says why and returns 1 when the repository is refused.
+_wb_add_is_allowed() {
+    local url="$1" repo="$2" official="false" refusal
+    refusal="$(workbench_policy_problem)"
+    if [[ -n "${refusal}" ]]; then
+        log_error "wb add: $(workbench_policy_file) can't be used: ${refusal}. Nothing was changed."
+        return 1
+    fi
+    workbench_repo_is_official "${repo}" && official="true"
+    if refusal="$(workbench_policy_refuses "${repo}" "${official}")"; then
+        if workbench_policy_report_only; then
+            log_warn "wb add: $(workbench_policy_file) would refuse ${url}: ${refusal}. It is in report mode, so this goes ahead."
+            return 0
+        fi
+        log_error "wb add: ${url} isn't allowed on this machine: ${refusal} ($(workbench_policy_file)). Nothing was changed."
+        return 1
+    fi
 }
 
 # _wb_add_discard <name> <is-new>
@@ -411,7 +443,9 @@ _wb_add_returning() {
     local name="$1" version_flag="$2" private="$3" allow_hooks="$4" keep_files="$5"
     local use_files="$6" follow="$7" yes="$8" skip_layers="$9" allow_services="${10:-false}"
     _wb_engine_require_files
+    _wb_engine_require_origin
     _wb_require distribution/resolve.sh modules/revert.sh
+    _wb_add_is_allowed "$(workbench_module_conf_get "${name}" REPO_URL "")" "$(workbench_module_repo "${name}")" || return 1
 
     local mode snapshot facts label sha pinned="true" newest newest_label="" newest_sha="" choice layer_id
     mode="$(workbench_module_conf_get "${name}" TRACK_MODE latest)"

@@ -47,6 +47,11 @@ workbench_tools_collect() {
 
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
+        # A module this machine refuses offers no installers (D183): 'wb tools
+        # install' would otherwise source its installer file.
+        if command -v workbench_module_is_refused &>/dev/null && workbench_module_is_refused "${name}"; then
+            continue
+        fi
         instlist="$(workbench_module_dir "${name}")/installers.list"
         [[ -f "${instlist}" ]] || continue
 

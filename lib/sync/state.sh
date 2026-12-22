@@ -177,6 +177,34 @@ workbench_list_syncable_modules() {
     done < <(workbench_list_registered_modules)
 }
 
+# workbench_policy_in_play
+# True when there is anything to apply: an administrator's policy file (even a
+# broken one), or a withdrawn row. Three file tests, so code that runs on
+# every shell start or command can ask before loading any policy code.
+workbench_policy_in_play() {
+    [[ -e /etc/workbench/policy.conf || -L /etc/workbench/policy.conf \
+        || -s "${_wb_state_lib_dir}/../modules/blocked.list" ]]
+}
+
+# workbench_module_is_refused <name>
+# True when this machine refuses <name> (an administrator's rule, or a version
+# the workbench project withdrew: D183). For code that reads a module's files
+# without going through the loader: 'wb functions', 'wb tools', getters. With
+# no policy file and an empty blocked.list, the usual case, this is three file
+# tests. An unusable policy file refuses nothing here, as in the loader: it
+# stops changes, not shells. Report mode refuses nothing but withdrawn versions.
+workbench_module_is_refused() {
+    local name="$1"
+    [[ "${name}" == "core" ]] && return 1
+    workbench_policy_in_play || return 1
+    if ! command -v workbench_module_refusal &>/dev/null || ! command -v workbench_module_origin &>/dev/null; then
+        # shellcheck source=lib/modules/origin.sh
+        source "${_wb_state_lib_dir}/../modules/origin.sh"
+    fi
+    [[ -z "$(workbench_policy_problem)" ]] || return 1
+    workbench_module_refusal "${name}" "$(workbench_module_conf_get "${name}" RESOLVED_SHA "")" >/dev/null
+}
+
 # ── Input validation (security review L3) ─────────────────────────────────────
 # workbench_valid_module_name <name>
 # Lowercase letters, digits and '-'; must start with a letter or digit; at most

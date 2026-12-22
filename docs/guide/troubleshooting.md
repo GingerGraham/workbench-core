@@ -60,6 +60,15 @@ A group headed "module gave no reason" means the module says the function isn't 
 - If `SYNC` says `paused`, the module comes from outside workbench and you haven't trusted it. A bare `wb update` doesn't touch it. Run `wb update <name>` to update it once, or `wb trust <name>` to let it update by itself. See [Modules from elsewhere](managing-modules.md#modules-from-elsewhere).
 - GitHub limits release lookups to 60 an hour per IP address. If you hit that, the log says so, and the next update works once the hour is up. On a shared connection, set `WORKBENCH_GITHUB_TOKEN`; see [Behind a shared IP address](getting-started.md#behind-a-shared-ip-address).
 
+## A module says it is `blocked`
+
+`wb status` shows `blocked` in the `LOAD` column, and new shells say `workbench: not loading <name>`. The line under the module says why:
+
+- `denied by the rule` or `not on the allow list`: whoever manages this machine doesn't allow the module's repository. Ask them. Nothing of yours has been deleted, and the module loads again when they allow it.
+- `withdrawn`: the workbench project withdrew the version you have, for a reason it gives. Run `wb update <name>` to move to a newer one. If you pinned the module to a tag, run `wb track <name> --latest` first.
+
+To stop the message in every new shell without waiting, run `wb remove <name>`.
+
 ## A module says its tag "has moved upstream"
 
 The log says `tag v1.2.0 has moved upstream`, and `wb status` shows the module as `held`.

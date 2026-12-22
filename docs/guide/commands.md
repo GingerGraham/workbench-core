@@ -6,7 +6,7 @@ In the examples, `<name>` is a module name as `wb status` shows it, such as `git
 
 - [Everyday use](#everyday-use): `status`, `update`, `functions`, `tools`
 - [Setting up a machine](#setting-up-a-machine): `install`, `apply`, `scheduler`, `uninstall`
-- [Managing modules](#managing-modules): `add`, `remove`, `revert`, `track`, `dev`, `sync`, `load`, `module`
+- [Managing modules](#managing-modules): `add`, `remove`, `trust`, `policy`, `revert`, `track`, `dev`, `sync`, `load`, `module`
 - [Your config files](#your-config-files): `files`, `settings`
 - [Your shell](#your-shell): `reload`, `version`, `completion`, `help`
 
@@ -29,10 +29,10 @@ The columns:
 | `MODE` | What the module follows: `latest`, a `tag`, a `branch` or a `commit`. |
 | `REF` | The tag, branch or commit it's on. |
 | `SYNC` | `true` if the module updates by itself, `false` if you turned that off, `paused` if it comes from outside workbench and you haven't trusted it. |
-| `LOAD` | `true` if its shell functions and aliases load. |
+| `LOAD` | `true` if its shell functions and aliases load, `false` if you turned that off, `blocked` if whoever manages the machine doesn't allow the module (see [`wb policy`](#wb-policy)). |
 | `HOOKS_PENDING` | `true` if a setup step is waiting for your approval. Run `wb update <name>` to review it. |
 
-A module whose `SYNC` reads `paused` has a line under it saying why and how to change it. A module with a newer version waiting for you has a line naming that version.
+A module whose `LOAD` reads `blocked` has a line under it saying why. Its files and settings stay where they are, and it loads again when the block is lifted. A module whose `SYNC` reads `paused` has a line under it saying why and how to change it. A module with a newer version waiting for you has a line naming that version.
 
 When a file is waiting on your decision, a line says how many. `wb files status` lists them.
 
@@ -220,6 +220,20 @@ wb trust --revoke awsconfd   # back to updating only when you name it
 Modules come from one of three places. `official` modules are the ones in the [modules and bundles list](modules-and-bundles.md). `trusted` modules are from a repository you said you trust. Everything else is `third-party`.
 
 Updates for a third-party module wait until you run `wb update <name>`. Trusting a module lets its repository's new versions install with a plain `wb update` and the background updates, and run in your shell without review, so trust only a repository you control or whose owner you would give your login to. Trust belongs to the repository: if the module's URL changes, it goes back to third-party.
+
+### `wb policy`
+
+Shows what the policy file on this machine allows, refuses and trusts. It only reads.
+
+```sh
+wb policy check                                  # your modules, and the verdict for each
+wb policy check https://github.com/acme/tools    # a repository you haven't added
+wb policy check --file ./policy.conf             # a file that isn't installed yet
+```
+
+Whoever manages a machine can limit which modules people add by putting rules in `/etc/workbench/policy.conf`. Without that file, nothing is limited. `wb policy check` says whether the file can be used, what each of your modules and each repository you name would get, and anything in the file that has no effect. It exits with 1 when the file can't be used.
+
+Administrators: [Choosing which modules a machine may use](managed-machines.md) has the rules, examples and a rollout plan.
 
 ### `wb revert`
 
