@@ -47,6 +47,20 @@ Workbench's own modules, the ones in the [modules and bundles list](modules-and-
 
 Modules you added before this existed keep working on the version they have. The next new shell tells you once which ones are paused.
 
+### What workbench checks before it uses a module from elsewhere
+
+Before a module that isn't one of workbench's own goes live, workbench runs two checks. Neither is a review, and neither one means the module is safe to use.
+
+**Shell patterns.** Workbench looks through the module's files for shell code that is worth a second look: running code straight from the network, sending data to a server, touching SSH keys or credentials, changing scheduled jobs or sudo rights. A match is shown as one line per kind, with the number of places and an example. Seeing a line means "read this before you use it". Many sound modules do these things for a reason. Seeing no lines means nothing was matched, which is a much smaller claim than "nothing is wrong". On an update, a kind the version you have already contained isn't shown again. These findings never stop an install or an update: you decide.
+
+**Known malware.** If [ClamAV](https://www.clamav.net/) is installed on the machine, workbench scans the module with it. A hit means the version is refused: an install doesn't happen, an update doesn't switch, and `wb status` says why. If ClamAV isn't installed, nothing is checked and nothing is said. Workbench never installs ClamAV and doesn't need it. It uses `clamdscan` when the ClamAV daemon is running, which takes a moment, and `clamscan` otherwise, which can take up to a minute, and says so before it starts. If the scan can't finish, you're told that the module wasn't checked.
+
+For modules you updated by choice, both checks run when you run `wb update <name>`. For modules that don't update by themselves, the background timer downloads and scans a newer version ahead of time. It doesn't use it: `wb update <name>` switches to it, and has nothing left to wait for. The version a background check fetches doesn't count against the versions `wb revert` can go back to.
+
+A module you added before these checks existed is scanned for malware once. The background timer does it with whichever ClamAV tool is installed. A plain `wb update` does it only when the ClamAV daemon is running, so that it never makes you wait. If something is found, new shells stop loading it and `wb status` says so. `wb revert <name>` goes back a version. `wb remove <name>` takes it off your list. If you're sure it's a false alarm, `wb load enable <name>` loads it anyway. Allowing a signature in ClamAV is the way to stop it flagging a file you've decided to keep.
+
+Modules from workbench's own repositories are not scanned this way. They go through the same checks before they are released.
+
 ### Turning updates off for one module
 
 ```sh

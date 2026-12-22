@@ -18,12 +18,17 @@ command -v _workbench_register_script_version &>/dev/null && _workbench_register
 # <ref-slug>-<shortsha>: a dev checkout's 'local-checkout' is a symlink and
 # isn't a version to go back to.
 _wb_revert_snapshots() {
-    local dir path base
+    local dir path base prefetched
     dir="$(workbench_module_dir "$1")/snapshots"
     [[ -d "${dir}" ]] || return 0
+    # A version the timer downloaded ahead and nobody has used isn't one to go
+    # back to (D185).
+    command -v _wb_require &>/dev/null && _wb_require distribution/snapshot.sh
+    prefetched="$(command -v workbench_snapshot_prefetched &>/dev/null && workbench_snapshot_prefetched "$1")"
     while IFS= read -r path; do
         [[ -z "${path}" ]] && continue
         base="$(basename "${path}")"
+        [[ -n "${prefetched}" && "${base}" == "${prefetched}" ]] && continue
         [[ "${base}" == *-* ]] && printf '%s\n' "${base}"
     done < <(find "${dir}" -mindepth 1 -maxdepth 1 -type d -exec ls -1dt {} + 2>/dev/null)
 }

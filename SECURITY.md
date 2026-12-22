@@ -138,6 +138,14 @@ Every pull request to `workbench-core` and to the eleven canonical
 These run alongside the existing shellcheck lint and structural tests
 already required on every PR. See `docs/decisions-log.md` D59.
 
+Separately, on a user's machine, a module from outside these repos is
+looked through for the same kind of shell patterns before it goes live,
+and scanned with ClamAV when ClamAV is already installed (`docs/decisions-log.md`
+D185). These are aids to a person reading the module, not a security
+boundary: a pattern match is advice and never blocks, a clean result
+doesn't make a module safe, and a malware hit on a signature the user
+disagrees with has no workbench override on an update they chose to take.
+
 This pipeline only runs against code in these twelve repos. It says
 nothing about modules obtained from anywhere else. workbench has no
 community module submission or validation pipeline (deliberately, for

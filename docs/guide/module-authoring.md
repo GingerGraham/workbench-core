@@ -752,6 +752,27 @@ installed-mytool() {
 
 **6. Background services**, such as a watcher that runs when a file changes, go in a `services:` entry. See [Running a background service](#running-a-background-service). Point the command at your tool's path inside the module and workbench handles the unit.
 
+## What people are told about your module
+
+When someone adds or updates a module from a repository that isn't one of workbench's own, workbench looks through its files for shell code worth reading before use, and shows one line per kind. These are the kinds:
+
+- runs code straight from the network
+- downloads through a variable and pipes the result on
+- downloads a file to a shared temporary directory
+- decodes hidden text and runs it
+- opens a raw network connection from the shell
+- sends data to a server
+- touches a directory or file that holds credentials
+- touches the list of keys that can log in over SSH
+- changes scheduled jobs or sudo rights
+- injects a library into other programs
+
+Workbench's own pattern list is checked as well: remote scripts piped into a shell, disabled certificate or signature checks, world-writable permissions, and shell-running directives in `ssh_config` and `gitconfig`.
+
+A line is advice, not a block, and your module installs either way. If a use is deliberate, write the reason on the line, as in `# pattern-scan:ignore -- <reason>`. People who have chosen to trust your repository (`wb trust`) don't see lines you've explained this way. People who haven't still do, so that the reason is theirs to judge.
+
+If ClamAV is installed on the machine, a module is also scanned for known malware, and a hit refuses that version.
+
 ## Dev-mode disk duplication
 
 If you point your own module at your working branch (`wb dev <name>`, or `wb track <name> --branch <your-branch>`), you'll have **two copies** of your repository's files on disk:

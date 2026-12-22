@@ -209,14 +209,18 @@ workbench_cmd_trust() {
 # workbench_update_notice_path <name>
 workbench_update_notice_path() { printf '%s/update.available\n' "$(workbench_module_dir "$1")"; }
 
-# workbench_check_named_updates
+# workbench_check_named_updates <prefetch: true|false>
 # For every registered module that follows releases but doesn't update itself
 # (third-party, or its sync is off): is there a newer one? Records the answer
 # in the module's update.available, which 'wb status' and the loader read.
+# With <prefetch>, also downloads and checks the new version without using
+# it, so 'wb update <name>' has nothing left to wait for (D185). And, for a
+# module in use before these checks existed, scans the version in use once.
 workbench_check_named_updates() {
-    local name resolved label sha notice held
+    local prefetch="${1:-false}" name resolved label sha notice held
     while IFS= read -r name; do
         [[ -z "${name}" || "${name}" == "core" ]] && continue
+        workbench_scan_deployed "${name}" "${prefetch}"
         [[ "$(workbench_module_conf_get "${name}" TRACK_MODE latest)" == "latest" ]] || continue
         workbench_module_updates_itself "${name}" && continue
         resolved="$(workbench_resolve_module "${name}")" || continue
@@ -229,13 +233,29 @@ workbench_check_named_updates() {
             continue
         fi
         # A version already refused isn't an update to offer. One newer than
-        # the refused one is, and makes the old refusal history.
+        # the refused one is, and makes the old refusal history. The timer
+        # asks again anyway: a refusal that rested on a scanner that wasn't
+        # there, or a rule that changed, can come out differently.
         held="$(workbench_module_conf_get "${name}" HELD_VERSION "")"
-        if [[ "${held}" == *"|${sha}|"* ]]; then
+        if [[ "${held}" == *"|${sha}|"* && "${prefetch}" != "true" ]]; then
             rm -f "${notice}"
             continue
         fi
-        _wb_engine_clear_hold "${name}"
+        [[ "${held}" == *"|${sha}|"* ]] || _wb_engine_clear_hold "${name}"
+        if [[ "${prefetch}" == "true" ]]; then
+            # Already downloaded and checked on an earlier run: nothing to do.
+            if [[ -s "${notice}" && "$(workbench_snapshot_prefetched "${name}")" == *"-${sha:0:7}" ]] \
+                && [[ "${held}" != *"|${sha}|"* ]]; then
+                continue
+            fi
+            if ! workbench_sync_module "${name}" prefetch "${resolved}"; then
+                # Refused, or not fetched: the log says which. Offer nothing.
+                rm -f "${notice}"
+                continue
+            fi
+            # Refused on an earlier run and fine now: it is no longer held.
+            _wb_engine_clear_hold "${name}"
+        fi
         printf '%s|%s\n' "${label}" "${sha}" > "${notice}"
     done < <(workbench_list_registered_modules)
 }

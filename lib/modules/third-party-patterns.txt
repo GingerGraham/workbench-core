@@ -1,0 +1,13 @@
+# Extra rules for modules that are not official. Same format as
+# .github/actions/scan-patterns/dangerous-patterns.txt:
+# <extended regex><TAB><description>[<TAB><flags>]
+(eval|source|\.)[[:space:]]+["']?(\$\(|<\(|`)[[:space:]]*(curl|wget)	runs code straight from the network
+\$\{?[A-Za-z_][A-Za-z0-9_]*\}?[[:space:]][^|]*https?://[^|]*\|[[:space:]]*(\$|(ba|z|da)?sh([[:space:]]|$))	downloads through a variable and pipes the result on
+(curl|wget)[^|;&]*[[:space:]](-o|-O|--output)[[:space:]]*["']?(/tmp|/var/tmp|/dev/shm)/	downloads a file to a shared temporary directory
+base64[[:space:]]+(-d|-D|--decode)[^|]*\|[[:space:]]*(ba|z|da)?sh([[:space:]]|$)	decodes hidden text and runs it
+/dev/(tcp|udp)/	opens a raw network connection from the shell
+(curl|wget)[^;&]*[[:space:]](-d|-F|-T|--data[a-z-]*|--form|--upload-file|--post-file|--post-data)([[:space:]=]|$)	sends data to a server
+(\.ssh/id_|\.ssh["']?([[:space:]]|$)|\.aws/credentials|\.aws["']?([[:space:]]|$)|\.gnupg|\.netrc|\.kube/config|\.docker/config\.json)	touches a directory or file that holds credentials
+authorized_keys	touches the list of keys that can log in over SSH
+(^|[^[:alnum:]_])(crontab[[:space:]]+-|/etc/sudoers|visudo)	changes scheduled jobs or sudo rights
+LD_PRELOAD=|DYLD_INSERT_LIBRARIES=	injects a library into other programs

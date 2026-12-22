@@ -883,10 +883,14 @@ _wb_sync_modules() {
 # the new release's and never come back.
 _wb_after_bulk_sync() {
     _wb_engine_require_origin
-    _wb_require distribution/resolve.sh
+    _wb_require distribution/resolve.sh distribution/snapshot.sh
     workbench_note_paused_modules
-    workbench_check_named_updates
-    [[ "$1" == "scheduled" ]] || workbench_print_update_notices
+    if [[ "$1" == "scheduled" ]]; then
+        workbench_check_named_updates true
+    else
+        workbench_check_named_updates false
+        workbench_print_update_notices
+    fi
 }
 
 # _wb_cmd_sync_continue <reason> <core-sha-before> <module>... — internal.
@@ -1215,6 +1219,9 @@ _wb_cmd_status() {
             workbench_module_is_paused "${name}" && enabled="paused"
             if [[ -z "${policy_problem}" ]] && blocked="$(workbench_module_block_line "${name}")"; then
                 load_enabled="blocked"
+            elif [[ "${load_enabled}" == "false" && -n "${sha}" && "$(workbench_module_conf_get "${name}" SCAN_BLOCKED "")" == "${sha}" ]]; then
+                load_enabled="blocked"
+                blocked="known malware was found in it. 'wb revert ${name}' goes back a version, 'wb remove ${name}' takes it off your list, and 'wb load enable ${name}' loads it anyway if you are sure it's a false alarm"
             fi
         fi
         printf '%-20s %-10s %-20s %-10s %-10s %-7s %-10s %-14s\n' "${name}" "${mode}" "${ref:--}" "${sha:0:10}" "${enabled}" "${load_enabled}" "${registered}" "${hooks_pending}"
