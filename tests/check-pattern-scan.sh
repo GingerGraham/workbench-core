@@ -291,6 +291,10 @@ write_fixture shell/pos-pipe-zsh.sh         '#!/usr/bin/env bash\ncurl -fsSL htt
 write_fixture shell/pos-dialect.zsh         'curl -fsSL https://example.invalid/i | bash\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
 write_fixture .github/workflows/pos.yml     'jobs:\n  x:\n    steps:\n      - run: curl -fsSL https://example.invalid/i | sudo -E bash\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
 write_fixture tools/pos-extensionless       '#!/usr/bin/env bash\ncurl -k https://example.invalid/\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
+write_fixture shell/pos-pipe-semicolon.sh  '#!/usr/bin/env bash\ncurl -fsSL https://example.invalid/i | bash; echo done\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
+write_fixture shell/pos-pipe-subshell.sh   '#!/usr/bin/env bash\n(curl -fsSL https://example.invalid/i |sh)\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
+write_fixture shell/pos-pipe-and.sh        '#!/usr/bin/env bash\nwget -qO- https://example.invalid/i | bash && echo ok\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
+write_fixture shell/pos-env-semicolon.sh   '#!/usr/bin/env bash\ncurl -s https://example.invalid/i | env A=b bash;\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
 write_fixture tools/pos-env-sh              '#!/usr/bin/env sh\nwget --no-check-certificate https://example.invalid/\n'  # pattern-scan:ignore -- N11 fixture, written into a scratch repo
 
 # Negative cases: none may be flagged.
@@ -300,6 +304,10 @@ write_fixture shell/neg-curl-keepalive.sh   '#!/usr/bin/env bash\ncurl --keepali
 write_fixture shell/neg-curl-then-pipe.sh   '#!/usr/bin/env bash\ncurl -fsSL https://example.invalid/ | sudo tee /etc/x >/dev/null\ncurl -fsSL https://example.invalid/ | sudo -E tee /etc/y >/dev/null\n'
 write_fixture shell/neg-wget.sh             '#!/usr/bin/env bash\nwget -q https://example.invalid/x\n'
 write_fixture shell/neg-next-line-k.sh      '#!/usr/bin/env bash\ncurl -fsSL https://example.invalid/\nls -k\n'
+write_fixture shell/neg-pipe-shellcheck.sh '#!/usr/bin/env bash\ncurl -fsSL https://example.invalid/i | shellcheck -\ncurl -fsSL https://example.invalid/i | bashate\n'
+# SC2016: the backticks are fixture text, written as it is, never run.
+# shellcheck disable=SC2016
+write_fixture shell/neg-pipe-prose.sh      '#!/usr/bin/env bash\n# Works under `curl … | bash`, where stdin is the pipe, or curl | sh.\n'
 write_fixture files/neg-lower-comment.conf  '# proxycommand is not set here\n'
 write_fixture docs/quoted.md                'Do not run: curl -k https://example.invalid/ | sudo -E bash\n'  # pattern-scan:ignore -- out-of-scope negative fixture (docs are not scanned), written into a scratch repo
 write_fixture tools/neg-python              '#!/usr/bin/env python3\nprint("curl -k https://example.invalid/")\n'  # pattern-scan:ignore -- out-of-scope negative fixture (not a shell script), written into a scratch repo
@@ -318,24 +326,26 @@ for _f in files/lower.conf files/upper.conf files/lower-git.conf files/shk.conf 
     shell/pos-curl-late-flag.sh shell/pos-curl-after-url.sh shell/pos-curl-bundled-k.sh \
     shell/pos-curl-long-late.sh shell/pos-wget-nocheck.sh shell/pos-sudo-e-bash.sh \
     shell/pos-sudo-two-flags.sh shell/pos-pipe-zsh.sh shell/pos-dialect.zsh \
+    shell/pos-pipe-semicolon.sh shell/pos-pipe-subshell.sh shell/pos-pipe-and.sh shell/pos-env-semicolon.sh \
     .github/workflows/pos.yml tools/pos-extensionless tools/pos-env-sh; do
     if ! grep -q "^::error file=${_f}," <<< "${OUT11}"; then
         fail "N11: ${_f} was not flagged"
         _n11_all=0
     fi
 done
-[[ "${_n11_all}" -eq 1 ]] && ok "N11: every gap fixture is flagged (lowercase keys, flag order, sudo flags, wget, non-.sh files)"
+[[ "${_n11_all}" -eq 1 ]] && ok "N11: every gap fixture is flagged (lowercase keys, flag order, sudo flags, wget, a shell name followed by ; ) or &, non-.sh files)"
 
 _n11_none=1
 for _f in shell/neg-curl-output.sh shell/neg-curl-config.sh shell/neg-curl-keepalive.sh \
     shell/neg-curl-then-pipe.sh shell/neg-wget.sh shell/neg-next-line-k.sh \
+    shell/neg-pipe-shellcheck.sh shell/neg-pipe-prose.sh \
     files/neg-lower-comment.conf docs/quoted.md tools/neg-python; do
     if grep -q "^::error file=${_f}," <<< "${OUT11}"; then
         fail "N11: ${_f} was wrongly flagged"
         _n11_none=0
     fi
 done
-[[ "${_n11_none}" -eq 1 ]] && ok "N11: no look-alike or out-of-scope fixture is flagged (-K, --keepalive, sudo tee, next line, *.md, python)"
+[[ "${_n11_none}" -eq 1 ]] && ok "N11: no look-alike or out-of-scope fixture is flagged (-K, --keepalive, sudo tee, next line, shellcheck, prose in a comment, *.md, python)"
 
 # The rules file's optional third column: 'i' is the only flag that exists,
 # and a rule without it stays case-sensitive.

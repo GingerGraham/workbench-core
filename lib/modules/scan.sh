@@ -69,6 +69,8 @@ workbench_scan_malware_tool() {
 # workbench_scan_malware <tool> <dir> [<low-priority: true|false>]
 # Prints the scanner's own lines for infected files.
 # Exit, following ClamAV: 0 none found, 1 found, 2 the scan didn't complete.
+# clamdscan passes each file to the daemon as an open descriptor, and falls
+# back to streaming the contents when that fails.
 # Low priority is for the timer: clamscan loads its signatures on every run,
 # which takes a lot of memory, so it runs under nice. Someone waiting on a
 # command gets normal priority.
@@ -79,11 +81,23 @@ workbench_scan_malware() {
         runner=(nice -n 19)
     fi
     case "${tool}" in
-        clamdscan) out="$(${runner[@]+"${runner[@]}"} clamdscan --fdpass --multiscan --infected --no-summary "${dir}" 2>/dev/null)" ;;
-        clamscan)  out="$(${runner[@]+"${runner[@]}"} clamscan --recursive --infected --no-summary "${dir}" 2>/dev/null)" ;;
-        *)         return 2 ;;
+        clamdscan)
+            out="$(${runner[@]+"${runner[@]}"} clamdscan --fdpass --multiscan --infected --no-summary "${dir}" 2>/dev/null)"
+            rc=$?
+            # A confined clamd (SELinux on Fedora, AppArmor on Ubuntu) may not
+            # read files in the user's home even through a passed descriptor.
+            # --stream has clamdscan read them and send the contents instead.
+            if [[ "${rc}" -eq 2 ]]; then
+                out="$(${runner[@]+"${runner[@]}"} clamdscan --stream --multiscan --infected --no-summary "${dir}" 2>/dev/null)"
+                rc=$?
+            fi
+            ;;
+        clamscan)
+            out="$(${runner[@]+"${runner[@]}"} clamscan --recursive --infected --no-summary "${dir}" 2>/dev/null)"
+            rc=$?
+            ;;
+        *)  return 2 ;;
     esac
-    rc=$?
     [[ -n "${out}" ]] && printf '%s\n' "${out}"
     [[ "${rc}" -le 1 ]] || return 2
     return "${rc}"

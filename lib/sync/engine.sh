@@ -751,7 +751,7 @@ _wb_engine_require_origin() {
 # 'wb update <name>'.
 workbench_check_unofficial() {
     local name="$1" reason="$2" old_dir="$3" new_dir="$4" old_sha="$5" new_sha="$6" label="$7"
-    local origin honour="false" findings earlier="" grouped tool hits="" rc low_priority="false"
+    local origin honour="false" findings earlier="" grouped="" tool hits="" rc low_priority="false"
     origin="$(workbench_module_origin "${name}")"
     [[ "${origin}" == "official" ]] && return 0
     [[ "${origin}" == "trusted" ]] && honour="true"
@@ -788,7 +788,13 @@ workbench_check_unofficial() {
     elif [[ "${rc}" -eq 1 ]]; then
         [[ -n "${old_sha}" && -d "${old_dir}" ]] && earlier="$(workbench_scan_patterns "${old_dir}" "${honour}")"
         grouped="$(printf '%s\n' "${findings}" | workbench_scan_group "${earlier}")"
-        if [[ -n "${grouped}" ]]; then
+        # For a third-party module the add screen or the update question shows
+        # them, next to the yes or no they bear on.
+        if [[ "${origin}" == "third-party" ]] \
+            && { [[ "$(workbench_module_conf_get "${name}" ACCEPT_PENDING "")" == "true" ]] \
+                || [[ -n "${old_sha}" && -d "${old_dir}" ]]; }; then
+            :
+        elif [[ -n "${grouped}" ]]; then
             log_warn "${name}: ${label} contains shell code worth reading before you use it:"
             printf '%s\n' "${grouped}" >&2
         fi
@@ -802,7 +808,7 @@ workbench_check_unofficial() {
         return 1
     fi
     [[ -n "${old_sha}" && -d "${old_dir}" ]] || return 0
-    workbench_review_update "${name}" "${old_dir}" "${new_dir}" "${old_sha}" "${new_sha}" "${label}"
+    workbench_review_update "${name}" "${old_dir}" "${new_dir}" "${old_sha}" "${new_sha}" "${label}" "${grouped}"
 }
 
 # _wb_tag_moved <ref-form> <ref-label> <new-sha> <deployed-sha> <deployed-ref>

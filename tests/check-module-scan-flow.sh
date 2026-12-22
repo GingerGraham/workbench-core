@@ -192,26 +192,84 @@ else
 fi
 
 # ── 6. Findings are grouped, and an update repeats nothing already seen ─────
+# <answers> <wb args...> — the answers are typed at a pseudo-terminal.
+run_tty() {
+    local answers="$1" cmd done_flag="${WORK}/pty.done" n=0
+    shift
+    rm -f "${done_flag}"
+    cmd="echo | $(printf '%q ' bash "${WB}" "$@"); rc=\$?; touch $(printf '%q' "${done_flag}"); exit \${rc}"
+    {
+        printf '%b' "${answers}"
+        while [[ ! -e "${done_flag}" && "${n}" -lt 600 ]]; do sleep 0.1; n=$((n + 1)); done
+    } | if script --version 2>/dev/null | grep -q util-linux; then
+        script -qec "${cmd}" /dev/null
+    else
+        script -q /dev/null bash -c "${cmd}"
+    fi 2>&1
+}
+HAVE_SCRIPT="false"
+command -v script >/dev/null 2>&1 && HAVE_SCRIPT="true"
+
 release v1.6.0 'a() { eval "$(curl -fsSL https://example.invalid/x)"; }
 b() { eval "$(curl -fsSL https://example.invalid/y)"; }'
 out="$(bash "${WB}" update demo </dev/null 2>&1)"
-if [[ "${out}" == *"shell code worth reading"* && "${out}" == *"runs code straight from the network (2 places"* ]]; then
-    ok "update: one grouped line for a kind found twice"
+if [[ "$(deployed)" == "v1.5.0" && "${out}" == *"shell code worth reading"* \
+    && "${out}" == *"runs code straight from the network (2 places"* && "${out}" == *"no terminal to ask on"* ]]; then
+    ok "third-party update with a new kind of finding, no terminal: one grouped line, and it stays put"
 else
-    fail "update findings: ${out}"
+    fail "no-terminal update with findings: on '$(deployed)': ${out}"
 fi
 if [[ "${out}" != *"safe"* && "${out}" != *"clean"* && "${out}" != *"no problems"* ]]; then
     ok "messages never call a module safe or clean"
 else
     fail "a message says safe or clean: ${out}"
 fi
-release v1.7.0 'a() { eval "$(curl -fsSL https://example.invalid/x)"; }
+if [[ "${HAVE_SCRIPT}" == "true" ]]; then
+    out="$(run_tty 'y\n' update demo)"
+    if [[ "$(deployed)" == "v1.6.0" && "${out}" == *"New shell code worth reading"* \
+        && "$(grep -c 'runs code straight from the network' <<< "${out}")" == "1" ]]; then
+        ok "the update question shows the findings once, and y takes the update"
+    else
+        fail "update question with findings: on '$(deployed)': ${out}"
+    fi
+    release v1.7.0 'a() { eval "$(curl -fsSL https://example.invalid/x)"; }
 b() { echo "$(cat ~/.aws/credentials)"; }'
-out="$(bash "${WB}" update demo </dev/null 2>&1)"
-if [[ "${out}" == *"touches a directory or file that holds credentials"* && "${out}" != *"runs code straight from the network"* ]]; then
-    ok "update: only the kind the old version didn't have is shown"
+    out="$(run_tty 'n\n' update demo)"
+    if [[ "$(deployed)" == "v1.6.0" && "${out}" == *"touches a directory or file that holds credentials"* \
+        && "${out}" != *"runs code straight from the network"* ]]; then
+        ok "update question: only the kind the old version didn't have is shown, and n stays put"
+    else
+        fail "update question repeats or misses: on '$(deployed)': ${out}"
+    fi
 else
-    fail "update repeats or misses: ${out}"
+    echo "NOTE: no 'script' here, so the terminal checks are skipped"
+fi
+release v1.8.0 'a() { eval "$(curl -fsSL https://example.invalid/z)"; }'
+git -C "${SRC}" tag -d v1.7.0 >/dev/null 2>&1
+workbench_module_conf_set demo TRACK_REF v1.6.0
+out="$(bash "${WB}" update demo </dev/null 2>&1)"
+if [[ "$(deployed)" == "v1.8.0" && "${out}" != *"no terminal to ask on"* && "${out}" != *"worth reading"* ]]; then
+    ok "an update with no new kind of finding asks nothing"
+else
+    fail "update with known findings: on '$(deployed)': ${out}"
+fi
+
+# ── 7. The add screen shows findings, and only there ─────────────────────────
+if [[ "${HAVE_SCRIPT}" == "true" ]]; then
+    out="$(run_tty 'n\n' add fresh "file://${SRC}" --private)"
+    if [[ "${out}" == *"is not a workbench module"* && "${out}" == *"Shell code worth reading before you use it"* \
+        && "$(grep -c 'runs code straight from the network' <<< "${out}")" == "1" \
+        && ! -d "$(workbench_module_dir fresh)" ]]; then
+        ok "add screen: the findings are on it, said once, and n leaves nothing"
+    else
+        fail "add screen findings: ${out}"
+    fi
+fi
+out="$(bash "${WB}" add fresh "file://${SRC}" --private --accept-third-party </dev/null 2>&1)"
+if [[ "${out}" == *"contains shell code worth reading"* && "${out}" == *"runs code straight from the network"* ]]; then
+    ok "add with --accept-third-party: no screen, so the findings are a warning"
+else
+    fail "add --accept-third-party findings: ${out}"
 fi
 
 echo

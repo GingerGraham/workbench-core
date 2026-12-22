@@ -4,6 +4,21 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The shell-pattern check now catches a download piped into a shell when
+  the shell name is followed by `;`, `)` or `&`**, as in
+  `curl … | bash; echo done` and `(curl … |sh)`. These passed before.
+- **A third-party module's shell-pattern findings now appear on the question
+  they bear on.** The screen that asks whether to add a module lists them.
+  An update that brings a kind of finding the version you have didn't
+  contain asks before it switches, and with no terminal to ask on it stays
+  on the version you have. An update with no new kind asks nothing.
+- **The malware scan works when the ClamAV daemon can't read your home
+  directory**, as with `clamd` under SELinux on Fedora. `clamdscan` retries
+  by sending the files' contents to the daemon. If both attempts fail, the
+  module still reads as "wasn't checked".
+
 ## [2.46.1] - 2026-12-22
 
 ### Changed
