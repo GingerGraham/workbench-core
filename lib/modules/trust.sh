@@ -238,7 +238,10 @@ workbench_check_named_updates() {
     while IFS= read -r name; do
         [[ -z "${name}" || "${name}" == "core" ]] && continue
         workbench_scan_deployed "${name}" "${prefetch}"
-        [[ "$(workbench_module_conf_get "${name}" TRACK_MODE latest)" == "latest" ]] || continue
+        case "$(workbench_module_conf_get "${name}" TRACK_MODE latest)" in
+            latest|rc) ;;
+            *) continue ;;
+        esac
         workbench_module_updates_itself "${name}" && continue
         resolved="$(workbench_resolve_module "${name}")" || continue
         [[ -n "${resolved}" ]] || continue

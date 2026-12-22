@@ -81,9 +81,28 @@ wb track shell --tag v1.2.0        # stay on one release
 wb track shell --commit 3f2a9c1    # stay on one commit
 wb track shell --branch my-fix     # follow a branch
 wb track shell --latest            # follow releases again
+wb track shell --rc                # try release candidates, then the final release
 ```
 
 A module on a tag or a commit stays there until you change it.
+
+### Trying a release candidate
+
+Before a change is released, its author can publish a release candidate: a numbered version such as `v1.3.0-rc.2`, built from the change's branch and tested like a release. Nobody sees these unless they ask:
+
+```sh
+wb track shell --rc       # newest version, release candidates included
+```
+
+A candidate is checked the same way a release is, and installs at once, with no waiting period. When the final release (`v1.3.0`) comes out, a module on `--rc` moves to it by itself, because a release is newer than its own candidates.
+
+To go back to releases only:
+
+```sh
+wb track shell --latest
+```
+
+That can mean an older version than the candidate you were on. `wb status` shows the version a module is on, candidates included.
 
 A module on a branch is checked every 5 minutes while background updates are on. That's mostly useful when you're working on a module yourself: the module's own repository is where you edit, and workbench keeps a separate copy of the branch, so you'll see the files twice on disk. That's expected.
 

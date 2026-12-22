@@ -90,6 +90,42 @@ _wb_semver_cmp() {
     echo 0
 }
 
+# _wb_semver_is_rc_tag <tag>
+# True iff <tag> is a clean version followed by "-rc.<number>".
+_wb_semver_is_rc_tag() {
+    local base="${1%-rc.*}" number="${1##*-rc.}"
+    [[ "${base}" != "$1" ]] || return 1
+    case "${number}" in ''|*[!0-9]*) return 1 ;; esac
+    _wb_semver_is_clean_tag "${base}"
+}
+
+# _wb_semver_in_channel <tag> <channel>
+# latest takes clean versions only; rc takes those and release candidates.
+_wb_semver_in_channel() {
+    _wb_semver_is_clean_tag "$1" && return 0
+    [[ "$2" == "rc" ]] && _wb_semver_is_rc_tag "$1"
+}
+
+# _wb_semver_cmp_release <a> <b>
+# _wb_semver_cmp for tags that may be release candidates. A release beats
+# its own candidates (v1.2.0 > v1.2.0-rc.9), and candidates compare by number
+# (rc.10 > rc.9).
+_wb_semver_cmp_release() {
+    local a="$1" b="$2" cmp ra="" rb=""
+    cmp="$(_wb_semver_cmp "${a%%-*}" "${b%%-*}")"
+    if [[ "${cmp}" != "0" ]]; then
+        printf '%s\n' "${cmp}"
+        return 0
+    fi
+    [[ "${a}" == *-rc.* ]] && ra="${a##*-rc.}"
+    [[ "${b}" == *-rc.* ]] && rb="${b##*-rc.}"
+    if [[ -z "${ra}" && -z "${rb}" ]]; then echo 0
+    elif [[ -z "${ra}" ]]; then echo 1
+    elif [[ -z "${rb}" ]]; then echo -1
+    else _wb_semver_cmp "${ra}" "${rb}"
+    fi
+}
+
 # _wb_semver_highest
 # Reads candidate tags one per line from stdin, filters to clean vX.Y.Z tags
 # only (_wb_semver_is_clean_tag), and prints the highest. Prints nothing

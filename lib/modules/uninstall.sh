@@ -310,6 +310,8 @@ sed '\\|${start}|,\\|${end}|d' ${q} > ${q%\"}.wb-tmp\" && cat ${q%\"}.wb-tmp\" >
     echo
     if [[ "${mode}" == "latest" ]]; then
         echo "Version: ${ref:-unknown}, following the latest release."
+    elif [[ "${mode}" == "rc" ]]; then
+        echo "Version: ${ref:-unknown}, following release candidates and the release after them."
     else
         echo "Version: ${ref:-unknown}, pinned (${mode})."
     fi

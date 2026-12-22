@@ -84,7 +84,7 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 |---|---|---|
 | `REPO_URL` | The module's git/GitHub remote URL | — (required for sync) |
 | `PRIVATE` | `true`/`false` — routes resolution+fetch (tracking-spec.md) | `false` |
-| `TRACK_MODE` | `latest` \| `branch:<name>` \| `tag:<name>` \| `commit:<sha>` | `latest` |
+| `TRACK_MODE` | `latest` \| `rc` \| `branch:<name>` \| `tag:<name>` \| `commit:<sha>` | `latest` |
 | `TRACK_REF` | The concrete ref last resolved (tag name, branch name, or sha) | — |
 | `RESOLVED_SHA` | The commit sha currently deployed | — |
 | `REGISTERED` | `true`/`false` — `wb remove` sets `false`, never deletes | `true` once the file exists |

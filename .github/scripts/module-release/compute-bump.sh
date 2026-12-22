@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/module-release/lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 
-PREV_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)"
+PREV_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD 2>/dev/null || true)"
 if [[ -z "${PREV_TAG}" ]]; then
     echo "compute-bump: no previous vX.Y.Z tag reachable from HEAD -- treating this as the first release." >&2
     OLD_VERSION="0.0.0"

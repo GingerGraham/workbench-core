@@ -130,6 +130,7 @@ workbench_track_mode_parts() {
     local mode="$1"
     case "${mode}" in
         latest)       printf 'latest \n' ;;
+        rc)           printf 'rc \n' ;;
         branch:*)     printf 'branch %s\n' "${mode#branch:}" ;;
         tag:*)        printf 'tag %s\n' "${mode#tag:}" ;;
         commit:*)     printf 'commit %s\n' "${mode#commit:}" ;;
@@ -157,7 +158,7 @@ workbench_resolve_module() {
 
     if [[ "${private}" == "true" || "${ref_form}" == "branch" ]]; then
         case "${ref_form}" in
-            latest) workbench_resolve_latest_tag_ls_remote "${url}" ;;
+            latest|rc) workbench_resolve_latest_tag_ls_remote "${url}" "${ref_form}" ;;
             branch) local sha; sha="$(workbench_resolve_branch_ls_remote "${url}" "${ref_value}")"
                     [[ -n "${sha}" ]] && printf '%s|%s\n' "branch:${ref_value}" "${sha}" ;;
             tag)    local sha; sha="$(workbench_resolve_tag_ls_remote "${url}" "${ref_value}")"
@@ -171,7 +172,7 @@ workbench_resolve_module() {
             return 1
         }
         case "${ref_form}" in
-            latest) workbench_resolve_latest_tag_public "${owner}" "${repo}" ;;
+            latest|rc) workbench_resolve_latest_tag_public "${owner}" "${repo}" "${ref_form}" ;;
             tag)    local sha; sha="$(workbench_resolve_tag_public "${owner}" "${repo}" "${ref_value}")"
                     [[ -n "${sha}" ]] && printf '%s|%s\n' "${ref_value}" "${sha}" ;;
             commit) local sha; sha="$(workbench_resolve_commit_public "${owner}" "${repo}" "${ref_value}")"
@@ -819,7 +820,7 @@ workbench_check_unofficial() {
 _wb_tag_moved() {
     local ref_form="$1" ref_label="$2" new_sha="$3" deployed_sha="$4" deployed_ref="$5"
     case "${ref_form}" in
-        latest|tag) ;;
+        latest|rc|tag) ;;
         *) return 1 ;;
     esac
     [[ -n "${deployed_sha}" && "${ref_label}" == "${deployed_ref}" ]] || return 1
@@ -981,11 +982,11 @@ workbench_sync_module() {
     local private_repo owner_repo
     private_repo="$(workbench_module_conf_get "${name}" PRIVATE false)"
     if [[ -z "${known_version}" && "${private_repo}" != "true" ]] \
-        && [[ "${ref_form}" == "latest" || "${ref_form}" == "tag" ]] \
+        && [[ "${ref_form}" == "latest" || "${ref_form}" == "rc" || "${ref_form}" == "tag" ]] \
         && owner_repo="$(workbench_module_repo "${name}")" && workbench_repo_is_official "${owner_repo}"; then
         owner_repo="${owner_repo#github.com/}"
         if ! workbench_release_is_immutable "${owner_repo%%/*}" "${owner_repo#*/}" "${ref_label}"; then
-            if [[ "${ref_form}" == "latest" ]]; then
+            if [[ "${ref_form}" != "tag" ]]; then
                 _wb_engine_hold_version "${name}" "${ref_label}" "${new_sha}" "GitHub hasn't confirmed it as an immutable release yet" \
                     "not-immutable" "${current_sha}" "${reason}"
                 log_warn "${name}: ${ref_label} isn't confirmed as a published, immutable release yet — staying on ${current_sha:0:7}${current_sha:+, }will retry"
@@ -1018,7 +1019,7 @@ workbench_sync_module() {
             # resolved tag name (ref_label) is what to fetch, same
             # normalisation the public/tarball branch below already does.
             local git_form="${ref_form}" git_ref="${ref_value}"
-            if [[ "${ref_form}" == "latest" ]]; then
+            if [[ "${ref_form}" == "latest" || "${ref_form}" == "rc" ]]; then
                 git_form="tag"; git_ref="${ref_label}"
             fi
             workbench_fetch_git_snapshot "${url}" "${git_form}" "${git_ref}" "${new_snapshot}" "${new_sha}" && ok=0

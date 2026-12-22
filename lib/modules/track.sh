@@ -41,11 +41,11 @@ _wb_track_commit_is_safe() {
     [[ "${len}" -ge 7 && "${len}" -le 40 ]]
 }
 
-# workbench_cmd_track <name> --latest | --branch <b> | --tag <t> | --commit <sha>
+# workbench_cmd_track <name> --latest | --rc | --branch <b> | --tag <t> | --commit <sha>
 workbench_cmd_track() {
     local name="${1:-}"; shift || true
     if [[ -z "${name}" ]]; then
-        log_error "wb track: usage: wb track <name> --latest | --branch <b> | --tag <t> | --commit <sha>"
+        log_error "wb track: usage: wb track <name> --latest | --rc | --branch <b> | --tag <t> | --commit <sha>"
         return 2
     fi
 
@@ -58,11 +58,11 @@ workbench_cmd_track() {
     # valid flag for wb add.
     if [[ "${name}" == --* ]]; then
         case "${name}" in
-            --latest|--branch|--tag|--commit)
+            --latest|--rc|--branch|--tag|--commit)
                 log_error "wb track: missing <name> — did you mean 'wb track <module> ${name}'?"
                 ;;
             *)
-                log_error "wb track: missing <name> — usage: wb track <name> --latest | --branch <b> | --tag <t> | --commit <sha>"
+                log_error "wb track: missing <name> — usage: wb track <name> --latest | --rc | --branch <b> | --tag <t> | --commit <sha>"
                 ;;
         esac
         return 2
@@ -77,6 +77,7 @@ workbench_cmd_track() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --latest) new_mode="latest"; seen=$((seen + 1)) ;;
+            --rc)     new_mode="rc"; seen=$((seen + 1)) ;;
             --branch|--tag|--commit)
                 if [[ -z "${2:-}" ]]; then
                     log_error "wb track: $1 requires a value"
@@ -109,11 +110,11 @@ workbench_cmd_track() {
     done
 
     if [[ "${seen}" -eq 0 ]]; then
-        log_error "wb track: exactly one of --latest, --branch, --tag, --commit is required"
+        log_error "wb track: exactly one of --latest, --rc, --branch, --tag, --commit is required"
         return 2
     fi
     if [[ "${seen}" -gt 1 ]]; then
-        log_error "wb track: --latest/--branch/--tag/--commit are mutually exclusive — got ${seen}"
+        log_error "wb track: --latest/--rc/--branch/--tag/--commit are mutually exclusive — got ${seen}"
         return 2
     fi
 
@@ -157,6 +158,15 @@ workbench_cmd_track() {
         latest)
             workbench_is_sync_enabled "${name}" \
                 || log_info "wb track: '${name}' is on the latest release, but its sync is off, so it won't update on its own — 'wb sync enable ${name}' turns that on"
+            # A candidate is newer than the release it came from, not than the
+            # release before it, so going back can mean an older version (D188).
+            [[ "${current_mode}" == "rc" ]] \
+                && log_info "wb track: back on releases only. If '${name}' was on a release candidate, that can be an older version than the candidate was"
+            ;;
+        rc)
+            workbench_is_sync_enabled "${name}" \
+                || log_info "wb track: '${name}' follows release candidates, but its sync is off, so it won't update on its own — 'wb sync enable ${name}' turns that on"
+            log_info "wb track: '${name}' follows release candidates and moves to the final release when it is out. 'wb track ${name} --latest' goes back to releases only"
             ;;
     esac
 
