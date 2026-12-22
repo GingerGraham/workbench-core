@@ -4,7 +4,7 @@
 # modules and for any repository named. Reads only; changes nothing.
 
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/policy-check.sh" "0.1.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/policy-check.sh" "0.2.0" || true
 
 # _wb_policy_verdict <canonical-repo> <sha> <file> <name>
 # One verdict, in words: allowed / allowed, trusted by the policy /
