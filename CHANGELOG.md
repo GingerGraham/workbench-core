@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-22
+
 ### Added
 
 - **Modules from elsewhere are checked before they go live.** When you add
