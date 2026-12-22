@@ -7,6 +7,13 @@
 # root, so most of this runs on a copy of the tree in which that path points
 # into the work directory and the ownership test passes. The last part runs
 # against the real path, and only on a CI runner that has passwordless sudo.
+#
+# SC2030/SC2031: new_home sets HOME in this shell on purpose; the fixture
+#   builders run in subshells with their own HOME.
+# SC2016: the loader's probe script is single-quoted so the shell it runs in
+#   expands it.
+# SC2329: _wb_have_tty is redefined in the subshell and called by the engine.
+# shellcheck disable=SC2030,SC2031,SC2016,SC2329
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
