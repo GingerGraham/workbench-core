@@ -4,6 +4,11 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **`wb status` no longer says where a machine's policy file is** when it
+  explains why a module is blocked. It still says why, and what you can do.
+
 ## [2.46.0] - 2026-12-22
 
 ### Added

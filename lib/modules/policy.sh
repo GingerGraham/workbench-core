@@ -194,6 +194,8 @@ workbench_module_block_line() {
                 *) printf "%s. 'wb track %s --latest' moves to the current version\n" "${why}" "${name}" ;;
             esac
             ;;
-        *) printf "%s. Whoever manages this machine set that in %s. 'wb remove %s' takes the module off your list\n" "${why}" "$(workbench_policy_file)" "${name}" ;;
+        # No path here: 'wb status' is read by anyone on the machine, and the
+        # message needn't say where the rules live (D186).
+        *) printf "%s. 'wb remove %s' takes the module off your list\n" "${why}" "${name}" ;;
     esac
 }

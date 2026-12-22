@@ -142,6 +142,13 @@ if [[ "${out}" == *"blocked"* && "${out}" == *"deny file:"* ]]; then ok "status:
 policy "allow official"
 out="$(run status)"
 if [[ "${out}" == *"blocked"* && "${out}" == *"not on the allow list"* ]]; then ok "status: not on the allow list"; else fail "status allow list: ${out}"; fi
+# The blocked line says what the user can do, and doesn't say where the rules are kept (D186).
+blocked_line="$(printf '%s\n' "${out}" | grep "blocked:" | head -n 1)"
+if [[ -n "${blocked_line}" && "${blocked_line}" != *"${POLICY}"* && "${blocked_line}" != *"policy.conf"* && "${blocked_line}" != *"Whoever manages"* ]]; then
+    ok "status: the blocked line doesn't name the policy file"
+else
+    fail "status blocked line: ${blocked_line}"
+fi
 policy "allow official" "alow nonsense"
 out="$(run status)"
 if [[ "${out}" == *"can't be used"* && "${out}" != *"blocked"*"mod-one"* ]]; then
