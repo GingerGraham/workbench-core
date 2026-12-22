@@ -4,6 +4,16 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **With a policy file, zsh shells printed `tr: command not found` for each
+  module, and an allow list refused every module, official ones included.**
+  zsh ties a function's local variable named `path` to `PATH`, so working out
+  a module's repository emptied `PATH` partway through. bash wasn't affected.
+  Shells now decide the same thing under both. Machines with no policy file
+  were not affected. If you installed a policy file on 2.45.0 and use zsh,
+  run `wb update`.
+
 ## [2.45.0] - 2026-12-22
 
 ### Added

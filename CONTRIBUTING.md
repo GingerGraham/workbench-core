@@ -142,6 +142,21 @@ the single most common way a PR fails after otherwise looking fine.
 `tests/check-bash32-compat.sh` catches some violations mechanically but
 isn't exhaustive.
 
+### zsh special parameters
+
+Code that `lib/loader.sh` sources into the user's shell may run under zsh.
+In zsh a function's local variable keeps the special meaning of a parameter
+with the same name: `local path` is tied to `PATH`, so assigning to it
+empties `PATH` until the function returns, and every command after that is
+"not found". Don't declare `path`, `status`, `argv`, `fpath`, `cdpath`,
+`manpath`, `pipestatus` or the other names listed in
+`tests/check-zsh-special-locals.sh` as locals in `lib/loader.sh`,
+`lib/loader-select.sh`, `lib/sync/state.sh`, `lib/modules/origin.sh`,
+`lib/modules/policy.sh` or `lib/core/`; use `repo_path`, `file_path` and the
+like. The suite fails on one, and a line can opt out with
+`# wb-allow-zsh-special`. Code that only runs under `wb` (bash) isn't
+covered.
+
 ## Documentation
 
 `docs/guide/` is the user guide. It's written for people using
