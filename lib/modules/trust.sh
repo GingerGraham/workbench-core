@@ -3,7 +3,7 @@
 # 'wb trust' (D182).
 
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/trust.sh" "0.4.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/trust.sh" "0.4.1" || true
 
 # _wb_review_link <canonical-repo> <old-sha> <new-sha>
 # Where to read the code: the changes since <old-sha>, or the whole tree

@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.46.2] - 2026-12-22
+
 ### Fixed
 
 - **The shell-pattern check now catches a download piped into a shell when
