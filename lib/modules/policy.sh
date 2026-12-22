@@ -17,7 +17,7 @@
 
 _wb_policy_lib_dir="$(builtin cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd)"
 # shellcheck disable=SC2015
-command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/policy.sh" "0.2.0" || true
+command -v _workbench_register_script_version &>/dev/null && _workbench_register_script_version "lib/modules/policy.sh" "0.2.1" || true
 
 # Fixed on purpose: no environment variable moves it.
 workbench_policy_file() { printf '/etc/workbench/policy.conf\n'; }
