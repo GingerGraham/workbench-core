@@ -53,11 +53,13 @@ workbench_accept_new_module() {
 # The one screen shown before a module that isn't official is added. Reads
 # the staged snapshot; nothing has been deployed or sourced yet.
 workbench_review_new_module() {
-    local name="$1" repo dir sha link declares
+    local name="$1" repo dir sha link declares findings
     repo="$(workbench_module_repo "${name}")" || repo="$(workbench_module_conf_get "${name}" REPO_URL "")"
     dir="${2:-$(workbench_module_current_dir "${name}")}"
     sha="$(builtin cd -P "${dir}" && basename "$(pwd)")"
     declares="$(workbench_module_declares "${dir}")"
+    # The author's own pattern-scan:ignore comments don't count here (D185).
+    findings="$(workbench_scan_patterns "${dir}" false | workbench_scan_group)"
     link="$(_wb_review_link "${repo}" "" "${sha##*-}")"
     {
         printf '\n%s is not a workbench module. It comes from %s,\n' "${name}" "${repo}"
@@ -69,31 +71,46 @@ workbench_review_new_module() {
             printf '\n  It adds:\n'
             printf '%s\n' "${declares}" | workbench_module_print_declares
         fi
+        if [[ -n "${findings}" ]]; then
+            printf '\n  Shell code worth reading before you use it:\n%s\n' "${findings}"
+        fi
         [[ -n "${link}" ]] && printf '\n  Read it first: %s\n' "${link}"
         printf "\n  It won't update by itself: 'wb update %s' updates it.\n\n" "${name}"
     } >/dev/tty
     _wb_ask_yes "Add ${name}?"
 }
 
-# workbench_review_update <name> <old-snapshot> <new-snapshot> <old-sha> <new-sha> <label>
+# workbench_review_update <name> <old-snapshot> <new-snapshot> <old-sha> <new-sha> <label> [<new-findings>]
 # Asked by the sync engine before it switches a third-party module to a new
-# version, and only when that version declares something the old one didn't.
+# version, and only when that version declares something the old one didn't,
+# or has a kind of shell-pattern finding the old one didn't (<new-findings>,
+# grouped by workbench_scan_group).
 # An ordinary update prints one line and asks nothing.
 workbench_review_update() {
-    local name="$1" old_dir="$2" new_dir="$3" old_sha="$4" new_sha="$5" label="$6" added link
+    local name="$1" old_dir="$2" new_dir="$3" old_sha="$4" new_sha="$5" label="$6" found="${7:-}" added link
     link="$(_wb_review_link "$(workbench_module_repo "${name}")" "${old_sha}" "${new_sha}")"
     added="$(workbench_module_declares_new "${old_dir}" "${new_dir}")"
-    if [[ -z "${added}" ]]; then
+    if [[ -z "${added}" && -z "${found}" ]]; then
         log_info "${name}: ${label} is from a third party${link:+; changes: ${link}}"
         return 0
     fi
     if ! _wb_have_tty; then
+        if [[ -n "${found}" ]]; then
+            log_warn "${name}: ${label} contains shell code worth reading before you use it:"
+            printf '%s\n' "${found}" >&2
+        fi
         log_warn "${name}: ${label} adds things the current version doesn't have, and there's no terminal to ask on. Staying on ${old_sha:0:7}; run 'wb update ${name}' from a terminal."
         return 1
     fi
     {
-        printf '\n%s %s adds:\n' "${name}" "${label}"
-        printf '%s\n' "${added}" | workbench_module_print_declares
+        printf '\n%s %s\n' "${name}" "${label}"
+        if [[ -n "${added}" ]]; then
+            printf '\n  It adds:\n'
+            printf '%s\n' "${added}" | workbench_module_print_declares
+        fi
+        if [[ -n "${found}" ]]; then
+            printf '\n  New shell code worth reading:\n%s\n' "${found}"
+        fi
         [[ -n "${link}" ]] && printf '\n  Changes: %s\n' "${link}"
         printf '\n'
     } >/dev/tty

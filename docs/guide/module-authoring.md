@@ -769,7 +769,7 @@ When someone adds or updates a module from a repository that isn't one of workbe
 
 Workbench's own pattern list is checked as well: remote scripts piped into a shell, disabled certificate or signature checks, world-writable permissions, and shell-running directives in `ssh_config` and `gitconfig`.
 
-A line is advice, not a block, and your module installs either way. If a use is deliberate, write the reason on the line, as in `# pattern-scan:ignore -- <reason>`. People who have chosen to trust your repository (`wb trust`) don't see lines you've explained this way. People who haven't still do, so that the reason is theirs to judge.
+A line is advice, not a block, and your module installs either way. People who haven't trusted your repository see the lines on the question that asks whether to add it, and are asked again before an update that brings a kind of line the version they have didn't. If a use is deliberate, write the reason on the line, as in `# pattern-scan:ignore -- <reason>`. People who have chosen to trust your repository (`wb trust`) don't see lines you've explained this way. People who haven't still do, so that the reason is theirs to judge.
 
 If ClamAV is installed on the machine, a module is also scanned for known malware, and a hit refuses that version.
 

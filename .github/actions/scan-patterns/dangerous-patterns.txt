@@ -2,13 +2,13 @@
 # Blank lines and lines starting with '#' are ignored.
 # flags: 'i' matches case-insensitively. Use it for ssh_config and gitconfig
 # keys, which those tools read case-insensitively, never for shell commands.
-curl[^|]*\|[[:space:]]*(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(bash|sh|zsh|dash)([[:space:]]|$)	remote script piped directly into a shell — fetch, verify, then execute instead
-wget[^|]*\|[[:space:]]*(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(bash|sh|zsh|dash)([[:space:]]|$)	remote script piped directly into a shell — fetch, verify, then execute instead
+curl[^|]*\|[[:space:]]*(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(bash|sh|zsh|dash)([[:space:];&|)]|$)	remote script piped directly into a shell — fetch, verify, then execute instead
+wget[^|]*\|[[:space:]]*(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(bash|sh|zsh|dash)([[:space:];&|)]|$)	remote script piped directly into a shell — fetch, verify, then execute instead
 chmod[[:space:]]+(-R[[:space:]]+)?0?777([[:space:]]|$)	world-writable permissions
 chmod[[:space:]]+(-R[[:space:]]+)?a\+w([[:space:]]|$)	world-writable permissions
 bash[[:space:]]+<\([[:space:]]*(curl|wget)	remote script run via process substitution — fetch, verify, then execute instead
 sh[[:space:]]+-c[[:space:]]+"\$\((curl|wget|fetch)	remote script run via command substitution — fetch, verify, then execute instead
-(curl|wget)[^|]*\|[[:space:]]*env[[:space:]]+[^|]*[[:space:]](ba)?sh([[:space:]]|$)	remote script piped into a shell via env — fetch, verify, then execute instead
+(curl|wget)[^|]*\|[[:space:]]*env[[:space:]]+[^|]*[[:space:]](ba)?sh([[:space:];&|)]|$)	remote script piped into a shell via env — fetch, verify, then execute instead
 --allow-unsigned-rpm	package signature check disabled
 --nogpgcheck	package signature check disabled
 --gpg-auto-import-keys	repository signing keys trusted without verification
