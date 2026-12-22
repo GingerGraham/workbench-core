@@ -50,6 +50,8 @@ ${XDG_DATA_HOME:-~/.local/share}/workbench/modules/<name>/
 ├── files.pending      targets waiting on a decision (D81; absent when none)
 ├── update.available   `<tag>|<sha>` of a newer version of a module that doesn't update itself; written by the last bare `wb update` or scheduled sync, removed when the module is updated (D182)
 ├── sums/<snapshot>    checksums recorded when each snapshot was fetched (D81)
+├── scan.verdicts      one `<sha>|<0 or 1>|<tool>|<utc time>` row per version a malware scanner finished on: 0 nothing found, 1 found. Only written when ClamAV is installed and the scan completed; trimmed to snapshots still on disk (D185)
+├── prefetched         basename of the one snapshot the timer downloaded and checked ahead of use, while it isn't `current`; at most one, replaced by a newer one, not offered by `wb revert` (D185)
 └── services/          only for a module with `services:` (D137)
     ├── approved.list  the service lines the user last approved, for showing what changed
     └── <service>.log  macOS only: the launchd agent's stdout and stderr
@@ -102,6 +104,7 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 | `ACCEPT_PENDING` | `true` from when `wb add` registers a module that isn't official until somebody says yes to it (the add question, `--accept-third-party` or `wb trust`). While it is `true` the module is never installed: `wb update <name>` asks first, and without a terminal refuses (docs/decisions-log.md D182) | — |
 | `PAUSE_NOTED` | `true` once the user has been told this module's updates are paused: set by `wb add` for a module added from elsewhere, and by the first command that finds an older install's third-party module (D182) | — |
 | `HELD_VERSION` | `<tag>\|<refused sha>\|<why>` — a newer version this host refused, and why; the module stays on its current commit and `wb status` shows it. Written by `_wb_engine_hold_version`, cleared when the tag points back at the deployed commit or a version is adopted (docs/decisions-log.md D180) | — |
+| `SCAN_BLOCKED` | The commit whose shell content a malware scan found something in, for a version already in use when it was scanned (the one-time scan of the installed base). Set together with `LOAD_ENABLED=false`; cleared by `wb load enable <name>` or by adopting another version. `wb status` shows `blocked` while it equals `RESOLVED_SHA` (docs/decisions-log.md D185) | — |
 | `HELD_CORE_API` | The `core_api` range of a fetched release this host's Core API doesn't satisfy; the module stays on its current release until core is updated, and `wb status` shows it. Cleared when a release is adopted (docs/decisions-log.md D91) | — |
 
 ### `scheduler.conf`
@@ -124,7 +127,7 @@ ${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/adoption.log
 
 Append-only, tab-separated, one line per event, never rotated (≈120
 bytes/line): `<utc-iso8601>\t<event>\t<module>\t<old_sha>\t<new_sha>\t<ref>\t<reason>`.
-`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `not-immutable` (an official `latest` release GitHub hasn't confirmed as immutable; one row per refused commit, D181), `withdrawn-refused` (a commit on `lib/modules/blocked.list`; one row per refused commit, D183), `hook-run`, `hook-failed`,
+`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `not-immutable` (an official `latest` release GitHub hasn't confirmed as immutable; one row per refused commit, D181), `malware-refused` (a malware scan found something in a version about to be adopted; one row per refused commit, D185), `malware-blocked` (the same, found in the version already in use; its shell content stops loading, D185), `withdrawn-refused` (a commit on `lib/modules/blocked.list`; one row per refused commit, D183), `hook-run`, `hook-failed`,
 `hook-deferred`, `services-approved`, `services-deferred` (the last two carry
 the old and new definition digests in the sha columns, D137). Written by `_wb_adoption_log_event`
 (`lib/sync/engine.sh`) — a local record of what this host adopted and ran,

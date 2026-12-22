@@ -113,6 +113,17 @@ existing enabled state carried forward once, automatically, rather than
 silently losing it (`_workbench_scheduler_migrate_existing_install`,
 `lib/sync/scheduler.sh`).
 
+**Sync reason `prefetch` (docs/decisions-log.md D185):** the scheduled
+sync's check for newer versions of modules that don't update themselves
+(`workbench_check_named_updates true`) calls
+`workbench_sync_module <name> prefetch <label>|<sha>`. It resolves,
+fetches, and runs the manifest, path, Core API and malware checks, then
+stops before the snapshot swap: nothing becomes current, nothing deploys,
+no hook or service runs, and no cooldown starts or ends. The snapshot is
+recorded in `<module>/prefetched` and replaces the one a previous
+prefetch left. A later `wb update <name>` reuses it and finds the malware
+check done (`scan.verdicts`).
+
 **Release cooldown (security review H3 tier 2; docs/decisions-log.md
 D77):** an unattended (`scheduled`) sync of a `latest`-tracked module
 adopts a newly-resolved release only after it has been continuously

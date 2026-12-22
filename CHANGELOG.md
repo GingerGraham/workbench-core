@@ -4,6 +4,24 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Modules from elsewhere are checked before they go live.** When you add
+  or update a module that isn't one of workbench's own, workbench looks
+  through it for shell code worth reading first (running code straight from
+  the network, sending data to a server, touching credentials or SSH keys)
+  and shows one line per kind. It never blocks. If ClamAV is already
+  installed, it also scans for known malware, and a hit refuses that version.
+  Workbench doesn't install ClamAV, and says nothing about malware when it
+  isn't there. If a scan can't finish, you're told the module wasn't checked.
+- **The background timer downloads and checks newer versions of modules that
+  don't update themselves**, without using them, so `wb update <name>`
+  doesn't make you wait. Such a version isn't counted among the ones
+  `wb revert` goes back to.
+- **A module you added earlier is scanned for malware once.** If something is
+  found, new shells stop loading it, `wb status` says why, and
+  `wb load enable <name>` loads it anyway.
+
 ## [2.45.1] - 2026-12-22
 
 ### Fixed

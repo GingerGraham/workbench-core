@@ -38,6 +38,9 @@ workbench_cmd_load_toggle() {
         return 0
     fi
     workbench_module_conf_set "${name}" LOAD_ENABLED "${value}"
+    # Turning loading back on is the answer to a malware block (D185): from
+    # here it reads as an ordinary loaded module.
+    [[ "${value}" == "true" ]] && workbench_module_conf_set "${name}" SCAN_BLOCKED ""
     if [[ "${value}" == "false" ]]; then
         log_info "wb load disable: new shells won't load ${name}'s shell content. Its updates and config carry on. Open a new terminal to see the effect: this one keeps what it loaded. 'wb load enable ${name}' turns it back on."
     else

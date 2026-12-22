@@ -129,6 +129,67 @@ workbench_snapshot_remove() {
     rm -rf "$1"
 }
 
+# ── Snapshots fetched ahead of use (D185) ─────────────────────────────────────
+# The timer downloads and checks a newer version of a module that doesn't
+# update itself, without making it current. The module's 'prefetched' file
+# names that snapshot. There is at most one: a newer one replaces it, so
+# versions nobody switched to can't push out the ones 'wb revert' offers.
+# Once it is current the name no longer counts.
+
+# workbench_snapshot_prefetched <module>
+# Prints the basename of the snapshot downloaded ahead and not in use, if any.
+workbench_snapshot_prefetched() {
+    local module_dir marker name current=""
+    module_dir="$(workbench_module_dir "$1")"
+    marker="${module_dir}/prefetched"
+    [[ -f "${marker}" ]] || return 0
+    name="$(head -n 1 "${marker}" 2>/dev/null)"
+    [[ -n "${name}" && -d "${module_dir}/snapshots/${name}" ]] || return 0
+    [[ -L "${module_dir}/current" ]] && current="$(basename "$(readlink "${module_dir}/current")")"
+    [[ "${name}" == "${current}" ]] && return 0
+    printf '%s\n' "${name}"
+}
+
+# workbench_snapshot_set_prefetched <module> <snapshot-dir>
+# Remembers the snapshot, seals it, and removes the one it replaces.
+workbench_snapshot_set_prefetched() {
+    local module="$1" dir="$2" module_dir earlier
+    module_dir="$(workbench_module_dir "${module}")"
+    earlier="$(workbench_snapshot_prefetched "${module}")"
+    if [[ -n "${earlier}" && "${earlier}" != "$(basename "${dir}")" ]]; then
+        workbench_snapshot_remove "${module_dir}/snapshots/${earlier}"
+        rm -f "${module_dir}/sums/${earlier}"
+    fi
+    basename "${dir}" > "${module_dir}/prefetched"
+    workbench_snapshot_seal "${dir}" < /dev/null
+    _wb_snapshot_trim_verdicts "${module}"
+}
+
+# _wb_snapshot_trim_verdicts <module>
+# scan.verdicts holds a line per scanned version. Keep the ones whose snapshot
+# is still on disk.
+_wb_snapshot_trim_verdicts() {
+    local module_dir file keep="" row sha snap found
+    module_dir="$(workbench_module_dir "$1")"
+    file="${module_dir}/scan.verdicts"
+    [[ -f "${file}" ]] || return 0
+    while IFS= read -r row; do
+        [[ -z "${row}" ]] && continue
+        sha="${row%%|*}"
+        found="false"
+        for snap in "${module_dir}/snapshots"/*; do
+            [[ -d "${snap}" ]] || continue
+            case "$(basename "${snap}")" in *"${sha:0:7}"*) found="true"; break ;; esac
+        done
+        [[ "${found}" == "true" ]] && keep="${keep}${row}"$'\n'
+    done < "${file}"
+    if [[ -n "${keep}" ]]; then
+        printf '%s' "${keep}" > "${file}.tmp" && mv "${file}.tmp" "${file}"
+    else
+        rm -f "${file}"
+    fi
+}
+
 # workbench_snapshot_prune <module> [keep_count]
 # Removes snapshot directories beyond the retention window, oldest first by
 # mtime — when each was fetched (tar -m, fetch-tarball.sh) — never
@@ -164,8 +225,14 @@ workbench_snapshot_prune() {
     local pinned=""
     command -v workbench_files_pinned_snapshots &>/dev/null && pinned="$(workbench_files_pinned_snapshots "${module}")"
 
+    # A snapshot fetched ahead and not in use isn't a version to keep: it is
+    # neither counted nor removed here (D185).
+    local prefetched
+    prefetched="$(workbench_snapshot_prefetched "${module}")"
+
     local i count=0
     for ((i = 0; i < ${#all[@]}; i++)); do
+        [[ -n "${prefetched}" && "$(basename "${all[$i]}")" == "${prefetched}" ]] && continue
         count=$((count + 1))
         [[ "${count}" -le "${keep}" ]] && continue
         [[ -n "${current_target}" && "${all[$i]}" == "${current_target}" ]] && continue
@@ -176,4 +243,5 @@ workbench_snapshot_prune() {
         rm -f "${module_dir}/sums/$(basename "${all[$i]}")"
         log_info "workbench_snapshot_prune: removed old snapshot ${all[$i]}"
     done
+    _wb_snapshot_trim_verdicts "${module}"
 }

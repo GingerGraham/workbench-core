@@ -731,10 +731,11 @@ _wb_engine_clear_hold() {
 # the engine still works without bin/wb.
 _wb_engine_require_origin() {
     local dep
-    for dep in origin policy trust; do
+    for dep in origin policy scan trust; do
         case "${dep}" in
             origin) command -v workbench_module_origin &>/dev/null && continue ;;
             policy) command -v workbench_module_refusal &>/dev/null && continue ;;
+            scan)   command -v workbench_scan_patterns &>/dev/null && continue ;;
             trust)  command -v workbench_review_update &>/dev/null && continue ;;
         esac
         # shellcheck disable=SC1090
@@ -743,11 +744,57 @@ _wb_engine_require_origin() {
 }
 
 # workbench_check_unofficial <name> <reason> <old-snapshot> <new-snapshot> <old-sha> <new-sha> <label>
-# What a module that isn't official goes through between fetch and swap.
-# Exit 0 to go on, 1 to stay on the current version.
+# Everything a module that isn't official goes through between fetch and
+# swap (D182, D185). Exit 0 to go on, 1 to stay put, 4 when it must not be
+# used at all. Reason 'prefetch' is the timer fetching ahead of the user: it
+# does the malware check and stops, so findings and questions wait for
+# 'wb update <name>'.
 workbench_check_unofficial() {
     local name="$1" reason="$2" old_dir="$3" new_dir="$4" old_sha="$5" new_sha="$6" label="$7"
-    [[ "$(workbench_module_origin "${name}")" == "third-party" ]] || return 0
+    local origin honour="false" findings earlier="" grouped tool hits="" rc low_priority="false"
+    origin="$(workbench_module_origin "${name}")"
+    [[ "${origin}" == "official" ]] && return 0
+    [[ "${origin}" == "trusted" ]] && honour="true"
+    [[ "${reason}" == "prefetch" ]] && low_priority="true"
+
+    workbench_scan_verdict_get "${name}" "${new_sha}"
+    rc=$?
+    if [[ "${rc}" -eq 2 ]] && tool="$(workbench_scan_malware_tool)"; then
+        [[ "${tool}" == "clamscan" && "${low_priority}" != "true" ]] && log_info "${name}: checking for known malware with clamscan (up to a minute)..."
+        hits="$(workbench_scan_malware "${tool}" "${new_dir}" "${low_priority}")"
+        rc=$?
+        if [[ "${rc}" -eq 2 ]]; then
+            log_warn "${name}: ${tool} didn't finish, so ${label} wasn't checked for malware"
+        else
+            workbench_scan_verdict_set "${name}" "${new_sha}" "${rc}" "${tool}"
+            [[ "${rc}" -eq 0 ]] && log_info "${name}: ${tool} found no known malware in ${label}"
+        fi
+    fi
+    if [[ "${rc}" -eq 1 ]]; then
+        log_error "${name}: known malware was found in ${label}. Refusing it."
+        [[ -n "${hits}" ]] && printf '%s\n' "${hits}" >&2
+        _wb_engine_hold_version "${name}" "${label}" "${new_sha}" "known malware was found in it" \
+            "malware-refused" "${old_sha}" "${reason}"
+        return 4
+    fi
+    # Checked ahead of time: findings and questions wait for the user's own
+    # 'wb update <name>'.
+    [[ "${reason}" == "prefetch" ]] && return 0
+
+    findings="$(workbench_scan_patterns "${new_dir}" "${honour}")"
+    rc=$?
+    if [[ "${rc}" -eq 2 ]]; then
+        log_warn "${name}: the shell pattern check didn't run"
+    elif [[ "${rc}" -eq 1 ]]; then
+        [[ -n "${old_sha}" && -d "${old_dir}" ]] && earlier="$(workbench_scan_patterns "${old_dir}" "${honour}")"
+        grouped="$(printf '%s\n' "${findings}" | workbench_scan_group "${earlier}")"
+        if [[ -n "${grouped}" ]]; then
+            log_warn "${name}: ${label} contains shell code worth reading before you use it:"
+            printf '%s\n' "${grouped}" >&2
+        fi
+    fi
+
+    [[ "${origin}" == "third-party" ]] || return 0
     # A first install is asked about once. Normally 'wb add' does it, after
     # its staged fetch. When that never got an answer, it is asked here.
     if [[ "${reason}" != "stage" ]] && ! workbench_accept_new_module "${name}" "${new_dir}"; then
@@ -1033,6 +1080,16 @@ workbench_sync_module() {
             "${current_sha}" "${new_sha}" "${ref_label}" || return $?
     fi
 
+    # D185: fetched ahead of the user by the timer, and checked. It is not
+    # made current, deployed, hooked or announced to services, and it starts
+    # no cooldown: 'wb update <name>' does all of that, and finds the check
+    # already done. Remembered, so the next newer one replaces it.
+    if [[ "${reason}" == "prefetch" ]]; then
+        workbench_snapshot_set_prefetched "${name}" "${new_snapshot}"
+        log_info "${name}: ${ref_label} (${shortsha}) downloaded and checked, not in use — 'wb update ${name}' switches to it"
+        return 0
+    fi
+
     # D81: record the new snapshot's checksums, then make sure no change
     # made through a linked file is discarded by the swap — such entries
     # are held at the snapshot they're on, which prune then keeps.
@@ -1068,6 +1125,11 @@ workbench_sync_module() {
     workbench_module_conf_set "${name}" PENDING_SINCE ""
     workbench_module_conf_set "${name}" HELD_CORE_API ""
     _wb_engine_clear_hold "${name}"
+    # The version that was blocked is no longer the one in use (D185).
+    if [[ -n "$(workbench_module_conf_get "${name}" SCAN_BLOCKED "")" ]]; then
+        workbench_module_conf_set "${name}" SCAN_BLOCKED ""
+        workbench_module_conf_set "${name}" LOAD_ENABLED "true"
+    fi
     rm -f "$(workbench_update_notice_path "${name}")"
     _wb_adoption_log_event "adopt" "${name}" "${current_sha}" "${new_sha}" "${ref_label}" "${reason}"
 
