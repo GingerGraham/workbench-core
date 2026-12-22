@@ -94,6 +94,7 @@ there rather than just reading key/value pairs (`workbench_module_conf_get`,
 | `ALLOW_SERVICES` | `true`/`false` — this machine allows this module's `services:` (docs/decisions-log.md D137). Set by `wb add --allow-services` and `wb services enable`; cleared by `wb services disable`. `wb remove` leaves it | `false` |
 | `SERVICES_APPROVED_DIGEST` | sha256 of the module's parsed service lines (this platform's, sorted) that the user last approved. Consent is bound to this definition, not to a commit. Empty with `ALLOW_SERVICES=true` means the allowance was given and nothing has been approved yet | — |
 | `SERVICES_PENDING` | `true`/`false` — the declared definition differs from the approved one, and an unattended sync couldn't ask. The installed units are left as they are until `wb update <name>` is run in a terminal | `false` |
+| `SERVICES_SUSPENDED` | `true` while the module's units are removed because this machine's policy or the withdrawn list refuses the module (docs/decisions-log.md D183). Set when the units come out, cleared and the units written again when the refusal goes. `ALLOW_SERVICES` and the approved definition are not touched | — |
 | `SERVICES_INSTALLED` | Space-separated unit base names (`workbench--<module>--<service>`) or launchd labels (`com.workbench.<module>.<service>`) core wrote and still owns | — |
 | `PENDING_SHA` | A newly-resolved `latest` release currently held in cooldown, not yet adopted (docs/decisions-log.md D77) | — |
 | `PENDING_SINCE` | Unix epoch seconds this host first saw `PENDING_SHA` — measured against `RELEASE_COOLDOWN_DAYS` | — |
@@ -123,7 +124,7 @@ ${XDG_DATA_HOME:-${HOME}/.local/share}/workbench/adoption.log
 
 Append-only, tab-separated, one line per event, never rotated (≈120
 bytes/line): `<utc-iso8601>\t<event>\t<module>\t<old_sha>\t<new_sha>\t<ref>\t<reason>`.
-`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `not-immutable` (an official `latest` release GitHub hasn't confirmed as immutable; one row per refused commit, D181), `hook-run`, `hook-failed`,
+`<event>` is one of `adopt`, `cooldown-start`, `moved-tag-refused` (one row per refused commit, D180), `not-immutable` (an official `latest` release GitHub hasn't confirmed as immutable; one row per refused commit, D181), `withdrawn-refused` (a commit on `lib/modules/blocked.list`; one row per refused commit, D183), `hook-run`, `hook-failed`,
 `hook-deferred`, `services-approved`, `services-deferred` (the last two carry
 the old and new definition digests in the sha columns, D137). Written by `_wb_adoption_log_event`
 (`lib/sync/engine.sh`) — a local record of what this host adopted and ran,

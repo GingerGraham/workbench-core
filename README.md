@@ -115,6 +115,7 @@ walkthrough, including how to keep your own set of modules. Working on
 wb status                      # what's registered, tracked, and in sync
 wb update [<name>]             # fetch + deploy the latest content now
 wb trust [<name>]              # let a module from outside workbench update by itself
+wb policy check                # what this machine's policy file allows (admins: docs/guide/managed-machines.md)
 wb add <name>...               # register + immediately sync catalog modules
 wb track <name> --tag v1.2.0   # pin what a module tracks
 wb dev [<name>]                # guided switch to your own dev branch

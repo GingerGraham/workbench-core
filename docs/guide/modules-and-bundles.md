@@ -56,3 +56,4 @@ A module's commands are ready to use as soon as `wb add` finishes.
 - [Updating, pausing and removing modules](managing-modules.md) covers pinning a module to a version and removing one.
 - [Command reference](commands.md) lists every `wb` command.
 - To add a module that isn't in this list, such as one from your own repository, see [Add modules](getting-started.md#add-modules).
+- If you manage machines and want to limit which modules people can add, see [Choosing which modules a machine may use](managed-machines.md).

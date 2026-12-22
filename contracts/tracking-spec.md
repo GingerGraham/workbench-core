@@ -26,6 +26,17 @@ interactive), and the module stays on the commit it has. `HELD_VERSION`
 records it for `wb status`. `wb track <name> --commit <sha>` accepts the new
 commit. `branch:` tracking is unaffected: a moving branch is its purpose.
 
+**Policy and withdrawn versions (docs/decisions-log.md D183):** before a
+fetched version goes live, the engine asks `workbench_module_refusal`. An
+unusable `/etc/workbench/policy.conf` stops every sync of a module other than
+core (return 1). A repository the file refuses, or a commit on
+`lib/modules/blocked.list`, makes `workbench_sync_module` return **4**, "this
+version must not be used": nothing is deployed, and a staged `wb add` is
+discarded. A withdrawn version also writes `HELD_VERSION` and logs
+`withdrawn-refused`. A refused repository is neither logged nor stored; `wb
+status` works it out live. In report mode the engine warns and goes on, except
+for a withdrawn version. Core is never refused.
+
 ## Ref resolution (§9.1)
 
 | Repo visibility | `TRACK_MODE` | Resolution | Fetch |

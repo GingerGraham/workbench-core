@@ -60,6 +60,18 @@ worth reporting against specifically:
   `wb update <name>`, which asks first when the new version adds a hook,
   service, installer, config layer, setting or file the old one didn't have.
   Trust belongs to the repository, so a changed url is third-party again.
+- **A machine's administrator can limit which modules it uses, and
+  workbench can withdraw a version.** `/etc/workbench/policy.conf`
+  (`docs/decisions-log.md` D183) allows, denies and trusts repositories by
+  name, never by module name. The path is fixed, the file and its directory
+  must belong to root and not be writable by anyone else, and a file that
+  can't be used blocks installing and updating rather than meaning "no
+  policy". `lib/modules/blocked.list`, shipped with core, names commits the
+  workbench project withdrew; they are refused whatever the policy says.
+  This is policy, not a sandbox: each user owns their own install, and
+  someone determined can source a file by hand. The list reaches a host with
+  a core release, so for an urgent withdrawal people are told to run
+  `wb update`.
 - **A module's `post_deploy` hook needs your consent.** Run from a script
   with no terminal, that consent is automatic on a `manual` or `track`
   sync only for an official module (security status N12, narrowed by D182

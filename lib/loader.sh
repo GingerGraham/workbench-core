@@ -208,7 +208,7 @@ export WORKBENCH_PLATFORM_DETECTED
 # directly rather than through this helper (docs/decisions-log.md D48). One
 # definition, three call sites total, never duplicated.
 _wb_loader_source_sh_files_once() {
-    local dir="$1" stamp="$2" exclude="${3:-}"
+    local dir="$1" stamp="$2" exclude="${3:-}" skip_refused="${4:-}"
     local cache_dir dirty=false f base
 
     [[ -d "${dir}" ]] || return 0
@@ -230,6 +230,12 @@ _wb_loader_source_sh_files_once() {
         [[ -f "${f}" ]] || continue
         base="$(basename "${f}")"
         [[ -n "${exclude}" && "${base}" == "${exclude}" ]] && continue
+        # A file named for a module this machine refuses (D183): the overrides
+        # directory holds one <module>.sh per module, and a refused module
+        # contributes nothing.
+        if [[ -n "${skip_refused}" ]]; then
+            case "${_wb_loader_refused}" in *" ${base%.sh} "*) continue ;; esac
+        fi
         if [[ ! -f "${stamp}" ]] || [[ "${f}" -nt "${stamp}" ]]; then
             if ! bash -n "${f}" 2>/dev/null; then
                 log_warn "loader: ${f} failed syntax check (bash -n) — skipping"
@@ -269,6 +275,40 @@ _wb_loader_source_sh_files_once() {
 WORKBENCH_LOCAL_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/workbench/local"
 WORKBENCH_LOCAL_ENV="${WORKBENCH_LOCAL_DIR}/settings.sh"
 
+# ── Modules this machine refuses (D183) ───────────────────────────────────
+# With no policy file and an empty blocked.list, the usual case, this is two
+# file tests. The code that reads them is only loaded when there is something
+# to read, and unloaded again at the end of this file. An unusable policy file
+# stops new installs and updates (the engine's job); it doesn't stop shells
+# from loading what is already here. Before every pass that sources a module's
+# files, the overrides included: a refused module contributes nothing.
+_wb_loader_refused=" "
+_wb_loader_sourced_policy="false"
+if [[ -e /etc/workbench/policy.conf || -L /etc/workbench/policy.conf || -s "${_wb_loader_lib_dir}/modules/blocked.list" ]] \
+    && command -v workbench_list_loadable_modules &>/dev/null; then
+    if ! command -v workbench_module_refusal &>/dev/null; then
+        _wb_loader_sourced_policy="true"
+        # shellcheck source=lib/modules/origin.sh
+        source "${_wb_loader_lib_dir}/modules/origin.sh"
+        # shellcheck source=lib/modules/policy.sh
+        source "${_wb_loader_lib_dir}/modules/policy.sh"
+    fi
+    _wb_loader_reason="$(workbench_policy_problem)"
+    if [[ -n "${_wb_loader_reason}" ]]; then
+        log_warn "workbench: /etc/workbench/policy.conf can't be used: ${_wb_loader_reason}"
+    else
+        while IFS= read -r _wb_loader_mod; do
+            [[ -z "${_wb_loader_mod}" ]] && continue
+            if _wb_loader_reason="$(workbench_module_refusal "${_wb_loader_mod}" \
+                "$(workbench_module_conf_get "${_wb_loader_mod}" RESOLVED_SHA "")")"; then
+                _wb_loader_refused="${_wb_loader_refused}${_wb_loader_mod} "
+                log_warn "workbench: not loading ${_wb_loader_mod}: ${_wb_loader_reason} — see 'wb status'"
+            fi
+        done < <(workbench_list_loadable_modules)
+    fi
+    unset _wb_loader_mod _wb_loader_reason
+fi
+
 # ── Module-shipped overrides (docs/decisions-log.md D48) ────────────────────────
 # ${WORKBENCH_LOCAL_DIR}/overrides/<module-name>.sh — one per module,
 # deployed once by the sync engine from that module's manifest-declared
@@ -290,7 +330,8 @@ WORKBENCH_LOCAL_ENV="${WORKBENCH_LOCAL_DIR}/settings.sh"
 WORKBENCH_OVERRIDES_DIR="${WORKBENCH_LOCAL_DIR}/overrides"
 _wb_loader_source_sh_files_once \
     "${WORKBENCH_OVERRIDES_DIR}" \
-    "${XDG_CACHE_HOME:-${HOME}/.cache}/workbench/local-overrides.stamp"
+    "${XDG_CACHE_HOME:-${HOME}/.cache}/workbench/local-overrides.stamp" \
+    "" refused-modules-skipped
 
 # shellcheck disable=SC1090
 [[ -f "${WORKBENCH_LOCAL_ENV}" ]] && source "${WORKBENCH_LOCAL_ENV}"
@@ -424,6 +465,7 @@ _wb_loader_source_tier() {
 
     while IFS= read -r name; do
         [[ -z "${name}" ]] && continue
+        case "${_wb_loader_refused}" in *" ${name} "*) continue ;; esac
         reglist="$(workbench_module_dir "${name}")/register.list"
         [[ -f "${reglist}" ]] || continue
 
@@ -758,6 +800,7 @@ if command -v workbench_list_loadable_modules &>/dev/null; then
         local _mod _gl _fn _label
         while IFS= read -r _mod; do
             [[ -z "${_mod}" ]] && continue
+            case "${_wb_loader_refused}" in *" ${_mod} "*) continue ;; esac
             _gl="$(workbench_module_dir "${_mod}")/getters.list"
             [[ -f "${_gl}" ]] || continue
             while IFS='|' read -r _fn _label; do
@@ -1253,4 +1296,19 @@ unset -f _wb_loader_hook_vars _wb_loader_hook_form _wb_loader_hook_read _wb_load
     _wb_loader_alias_clash_report _wb_loader_alias_clash_write \
     _wb_loader_cnf_record _wb_loader_cnf_quiet _wb_loader_cnf_restore
 
+# What the refusal block loaded, so a shell that had a policy file leaves the
+# same names behind as one without (tests/fixtures/plain-host-state.golden).
+if [[ "${_wb_loader_sourced_policy}" == "true" ]]; then
+    unset -f workbench_repo_is_official workbench_module_origin workbench_module_updates_itself \
+        workbench_module_declares workbench_module_declares_new workbench_module_print_declares \
+        workbench_policy_file workbench_blocked_file _wb_policy_root_owned workbench_policy_problem \
+        workbench_policy_report_only _wb_policy_match_awk workbench_policy_refuses \
+        workbench_policy_trust_rule workbench_policy_trusts_repo workbench_module_policy_verdict \
+        workbench_module_report_refusal workbench_blocked_reason workbench_module_refusal \
+        workbench_module_block_line 2>/dev/null
+    unset _wb_policy_lib_dir _wb_origin_lib_dir
+fi
+unset _wb_loader_refused _wb_loader_sourced_policy
+# state.sh's two policy questions are for bin/wb's own process, not this shell.
+unset -f workbench_module_is_refused workbench_policy_in_play 2>/dev/null
 unset _wb_loader_lib_dir

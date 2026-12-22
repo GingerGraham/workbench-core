@@ -645,6 +645,46 @@ _wb_engine_services() {
     workbench_services_reconcile "${name}" "${reason}" || true
 }
 
+# _wb_engine_policy_services
+# D183: a module this machine refuses must not keep running things in the
+# background. Removes the units core installed for it (the ownership rule in
+# services.sh applies) and remembers that in SERVICES_SUSPENDED. The user's
+# consent (ALLOW_SERVICES, the approved definition) and everything else stay,
+# so when the rule goes the units are written again with no question. Runs at
+# the start of every 'wb' command, the background timer's included, and costs
+# a few file tests when there is no policy file, no withdrawn row and nothing
+# suspended. An unusable policy file changes nothing here.
+_wb_engine_policy_services() {
+    local name sha reason installed
+    local modules_dir
+    modules_dir="$(workbench_modules_dir)"
+    if ! workbench_policy_in_play \
+        && ! grep -qs '^SERVICES_SUSPENDED=true' "${modules_dir}"/*/sync.conf 2>/dev/null; then
+        return 0
+    fi
+    _wb_engine_require_origin
+    [[ -z "$(workbench_policy_problem)" ]] || return 0
+    while IFS= read -r name; do
+        [[ -z "${name}" || "${name}" == "core" ]] && continue
+        sha="$(workbench_module_conf_get "${name}" RESOLVED_SHA "")"
+        if reason="$(workbench_module_refusal "${name}" "${sha}")"; then
+            installed="$(workbench_module_conf_get "${name}" SERVICES_INSTALLED "")"
+            [[ -n "${installed}" ]] || continue
+            _wb_engine_require_services
+            workbench_services_teardown "${name}"
+            if [[ -z "$(workbench_module_conf_get "${name}" SERVICES_INSTALLED "")" ]]; then
+                workbench_module_conf_set "${name}" SERVICES_SUSPENDED "true"
+                log_info "${name}: its background services were stopped — ${reason}. They start again when this is lifted."
+            fi
+        elif [[ "$(workbench_module_conf_get "${name}" SERVICES_SUSPENDED "")" == "true" ]]; then
+            workbench_module_conf_set "${name}" SERVICES_SUSPENDED ""
+            _wb_engine_require_services
+            workbench_services_reconcile "${name}" "policy-lifted" || true
+        fi
+    done < <(workbench_list_registered_modules)
+    return 0
+}
+
 # ── Per-module sync ────────────────────────────────────────────────────────────
 # _wb_engine_require_files
 # Lazy-loads lib/files/lifecycle.sh (D81), lib/files/layers.sh (D82) and
@@ -691,9 +731,10 @@ _wb_engine_clear_hold() {
 # the engine still works without bin/wb.
 _wb_engine_require_origin() {
     local dep
-    for dep in origin trust; do
+    for dep in origin policy trust; do
         case "${dep}" in
             origin) command -v workbench_module_origin &>/dev/null && continue ;;
+            policy) command -v workbench_module_refusal &>/dev/null && continue ;;
             trust)  command -v workbench_review_update &>/dev/null && continue ;;
         esac
         # shellcheck disable=SC1090
@@ -805,6 +846,31 @@ workbench_sync_module() {
         workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
         _wb_engine_services "${name}" "${reason}"
         return 0
+    fi
+
+    # ── Policy and withdrawn versions (D183) ──────────────────────────────
+    local refusal
+    if [[ "${name}" != "core" ]]; then
+        refusal="$(workbench_policy_problem)"
+        if [[ -n "${refusal}" ]]; then
+            log_error "${name}: not updating — $(workbench_policy_file) can't be used: ${refusal}"
+            return 1
+        fi
+        if refusal="$(workbench_module_refusal "${name}" "${new_sha}")"; then
+            log_error "${name}: refusing ${ref_label} (${new_sha:0:7}) — ${refusal}"
+            # A whole repository refused by policy is read live by 'wb status';
+            # only a withdrawn version needs remembering.
+            case "${refusal}" in
+                "withdrawn: "*)
+                    _wb_engine_hold_version "${name}" "${ref_label}" "${new_sha}" "${refusal}" \
+                        "withdrawn-refused" "${current_sha}" "${reason}"
+                    ;;
+            esac
+            return 4
+        elif [[ -n "${current_sha}" ]] && refusal="$(workbench_module_report_refusal "${name}")"; then
+            # A first install was already reported by 'wb add'.
+            log_warn "${name}: $(workbench_policy_file) would refuse ${ref_label}: ${refusal}. It is in report mode, so this goes ahead."
+        fi
     fi
 
     # ── Moved tag (D180) ──────────────────────────────────────────────────

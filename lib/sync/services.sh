@@ -642,6 +642,12 @@ workbench_services_reconcile() {
     local installed allow declared rc=0 digest approved names="" line name old_lines
 
     WB_SERVICES_LEFT=""
+    # A module this machine refuses installs nothing (D183); the units it
+    # already has are removed by _wb_engine_policy_services.
+    if command -v workbench_module_is_refused &>/dev/null && workbench_module_is_refused "${module}"; then
+        log_debug "${module}: services left as they are — this machine's policy refuses the module"
+        return 0
+    fi
     installed="$(workbench_module_conf_get "${module}" SERVICES_INSTALLED "")"
     allow="$(workbench_module_conf_get "${module}" ALLOW_SERVICES false)"
 

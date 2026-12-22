@@ -4,6 +4,31 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Administrators can limit which modules a machine may use.** A file at
+  `/etc/workbench/policy.conf` allows, denies and trusts modules by the
+  repository they come from. `allow official` allows workbench's own,
+  `allow <host>/<owner>/*` an organisation's, `deny` refuses, and `trust`
+  makes an organisation's modules update themselves for everyone. Without
+  the file, nothing changes. A file that isn't root's, or has a line that
+  isn't a rule, blocks adding and updating rather than being ignored, and
+  modules already installed keep loading. A `report` line shows what the
+  rules would do without doing it. `wb policy check` shows the verdicts,
+  also for a file that isn't installed yet (`--file`). `wb add`, `wb update`
+  and `wb trust` refuse what the rules refuse, and say why. A module that is
+  refused after it was installed stops loading in new shells and its
+  background services stop; nothing is deleted, and it all returns when the
+  rule goes. `wb status` shows `blocked`, with the reason. See
+  [Choosing which modules a machine may use](docs/guide/managed-machines.md).
+- **Workbench can withdraw a version.** Core now ships a list of versions
+  that must not be used. A machine that has one stops loading it, and no
+  machine installs one, whatever its policy says. The list is empty today.
+  `wb status` says `blocked` and what to do: `wb update <name>`, or
+  `wb track <name> --latest` if the module is pinned.
+- **`wb install --bundle` finishes the modules a policy allows** and then
+  ends with an error naming the ones it skipped.
+
 ## [2.44.0] - 2026-12-21
 
 ### Changed

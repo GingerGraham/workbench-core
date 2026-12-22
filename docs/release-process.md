@@ -291,6 +291,26 @@ and the newest version in `CHANGELOG.md` (the recalled version is still
 listed there), so a recalled `v1.9.2` is followed by `v1.9.3`. Core counts
 from `VERSION`.
 
+## Withdrawing a version (docs/decisions-log.md D183)
+
+Recalling a release (above) stops hosts that haven't adopted it. It doesn't
+reach one that has. `lib/modules/blocked.list` does: every machine with a core
+release that carries the row stops loading that version and refuses to install
+it, whatever its administrator allows.
+
+1. Delete the release and its tag, as above, if it is still there.
+2. Add a row to `lib/modules/blocked.list` in core:
+   `<host/path>|<full 40-character commit>|<why, shown to people>`. Use `*`
+   instead of a commit to withdraw a whole repository. The host and path are
+   lowercase for GitHub, as `wb policy check` shows them.
+3. Release core with a `fix:` commit and a `CHANGELOG.md` entry.
+4. Tell people to run `wb update`. Machines that update unattended pick it up
+   with the next core release, on the usual weekly cadence and cooldown, so
+   for anything urgent say so out loud.
+
+The row is a record that stays. A machine on a newer version of the module is
+not affected by a row for an older commit.
+
 ## If a release fails
 
 - **`ci` job red**: this is a real problem with the code on `main`, not the
