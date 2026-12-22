@@ -94,9 +94,11 @@ workbench_scan_malware() {
 # of finding: how many places, and the first. With <earlier-findings>, kinds
 # the earlier version already had are left out, so an update repeats nothing.
 workbench_scan_group() {
-    awk -F'|' -v earlier="${1:-}" '
+    # The earlier findings span lines, and BSD awk (macOS) refuses a newline in
+    # a -v assignment, so they go in through the environment.
+    WB_SCAN_EARLIER="${1:-}" awk -F'|' '
         BEGIN {
-            n = split(earlier, rows, "\n")
+            n = split(ENVIRON["WB_SCAN_EARLIER"], rows, "\n")
             for (i = 1; i <= n; i++) { split(rows[i], f, "|"); if (f[2] != "") known[f[2]] = 1 }
         }
         $2 == "" || ($2 in known) { next }
