@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-22
+
 ### Added
 
 - **Administrators can limit which modules a machine may use.** A file at
