@@ -15,6 +15,9 @@
 # parameters. To allow a line on purpose, end it with:   # wb-allow-zsh-special
 #
 # Bash 3.2 compatible: plain grep -E, nothing beyond that.
+#
+# SC2016: the probe lines contain '$1' on purpose; they are text to match, not code.
+# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,8 +59,6 @@ probe() {   # <expected: hit|miss> <line>
     grep -qE "${PATTERN}" <<< "$2" && got="hit"
     if [[ "${got}" == "$1" ]]; then ok "self-test: ${1}: $2"; else fail "self-test: expected ${1}: $2"; fi
 }
-# The probe lines contain '$1' on purpose: they are text to match, not code.
-# shellcheck disable=SC2016
 probe hit  '    local url="$1" rest authority path host'
 probe hit  '    local path="$1" version="$2" entry'
 probe hit  '    local -a argv more'
