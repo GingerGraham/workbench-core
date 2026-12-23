@@ -1,0 +1,129 @@
+name: Release candidate
+
+# D189: by hand, from a pull request's branch: Actions tab, or
+#   gh workflow run release-candidate.yml --ref <branch>
+# Runs core's full CI, then tags the branch's head vX.Y.Z-rc.N and publishes
+# an immutable pre-release. The same steps as module-release-candidate.yml
+# (D188), with core's own bump script, which this branch carries.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  # Every platform: a candidate is what testers install.
+  ci:
+    name: ci
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  candidate:
+    name: publish release candidate
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Refuse main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "::error::main releases by itself on merge. Run this from the pull request's branch."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Find the branch's pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          pulls="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${OWNER}:${BRANCH}")"
+          title="$(jq -r '.[0].title // ""' <<< "${pulls}")"
+          printf '%s' "${title}" > "${RUNNER_TEMP}/pr-title"
+          echo "number=$(jq -r '.[0].number // ""' <<< "${pulls}")" >> "$GITHUB_OUTPUT"
+          [[ -n "${title}" ]] || echo "::notice::No open pull request for this branch, so its title wasn't compared with the commits."
+
+      - name: Work out the version
+        id: version
+        run: |
+          IFS='|' read -r _ _ next severity _ <<< "$(.github/scripts/release/compute-bumps.sh | tail -n 1)"
+          if [[ "${severity}" == "none" ]]; then
+            echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
+            exit 1
+          fi
+          title="$(cat "${RUNNER_TEMP}/pr-title")"
+          if [[ -n "${title}" ]]; then
+            tag="$(.github/scripts/module-release/candidate-tag.sh "${next}" "${severity}" "${title}")" || exit 1
+          else
+            tag="$(.github/scripts/module-release/candidate-tag.sh "${next}")" || exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Minted only now, after every script has finished (D119).
+      - name: Mint release App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # Through the API, not git or gh in the workspace: core's scripts ran
+      # there (D119). Creating the release also creates its tag.
+      - name: Publish the pre-release
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+          MODULE: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { TAG, SHA, MODULE, PR_NUMBER } = process.env;
+            const name = MODULE.replace(/^workbench-/, '');
+            const { data: release } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: TAG,
+              target_commitish: SHA,
+              name: TAG,
+              prerelease: true,
+              make_latest: 'false',
+              body: `Release candidate from \`${context.ref.replace('refs/heads/', '')}\`.\n\nTry it: \`wb track ${name} --rc\`\nGo back: \`wb track ${name} --latest\``,
+            });
+            if (release.immutable !== true) {
+              core.warning(`${TAG} was not reported as immutable when it was created. Hosts wait until it is.`);
+            }
+            core.notice(`Published ${release.html_url}`);
+            const lines = [
+              `Release candidate [${TAG}](${release.html_url}) is out.`,
+              '',
+              `Try it: \`wb track ${name} --rc\``,
+              `Go back: \`wb track ${name} --latest\``,
+            ].join('\n');
+            await core.summary.addRaw(lines).write();
+            // The pull request is where testers and the reviewer look (D189).
+            if (PR_NUMBER) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: Number(PR_NUMBER),
+                body: lines,
+              });
+            }

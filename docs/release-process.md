@@ -230,8 +230,14 @@ release when it lands.
   release before it. When core itself follows a candidate, `wb version` and
   the first line of `wb status` add "(following vX.Y.Z-rc.N)".
 
-Core's own candidates need a `release-candidate.yml` of its own. It follows
-once a module has proved the shape.
+Core cuts its own candidates with `.github/workflows/release-candidate.yml`,
+which does what `module-release-candidate.yml` does, as a workflow of its own
+rather than a reusable one. It runs `ci.yml` with no `platforms`, so every
+platform runs; works out the version with core's `compute-bumps.sh`; goes
+through the same `candidate-tag.sh` refusals; and runs the branch's own
+scripts, which is what is being tested. `wb track core --rc` follows its
+candidates. Publishing one is a `release: published` event, so `ecosystem.yml`
+runs against the candidate.
 
 ## Releasing CI changes to modules
 
