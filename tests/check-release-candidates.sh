@@ -139,6 +139,19 @@ retag v1.3.0
 out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 2>&1)"
 if [[ "${out}" == *"Merge main into the branch"* ]]; then ok "candidate-tag: the refusal says what to do"; else fail "candidate-tag refusal: ${out}"; fi
 
+# Core's candidate must count what release.yml counts: a change to
+# module-*.yml releases core although no registered file changed (D80).
+CORE_CANDIDATE="${REPO_ROOT}/.github/workflows/release-candidate.yml"
+computes="$(grep -c 'compute-bumps.sh | tail' "${CORE_CANDIDATE}")"
+# shellcheck disable=SC2016  # the literal ${floor} in the workflow
+floored="$(grep -c 'WB_RELEASE_FORCE_SEVERITY="${floor}" .github/scripts/release/compute-bumps.sh' "${CORE_CANDIDATE}")"
+detects="$(grep -c 'floor=.*detect-module-ci-changes.sh' "${CORE_CANDIDATE}")"
+if [[ "${computes}" -eq 2 && "${floored}" -eq 2 && "${detects}" -eq 2 ]]; then
+    ok "core candidate: both jobs apply release.yml's module CI floor"
+else
+    fail "core candidate floor: ${computes} computes, ${floored} floored, ${detects} detects (want 2 of each)"
+fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

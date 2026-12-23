@@ -239,7 +239,7 @@ release when it lands.
 Core cuts its own candidates with `.github/workflows/release-candidate.yml`,
 which does what `module-release-candidate.yml` does, as a workflow of its own
 rather than a reusable one. Its `check` job runs the refusals before CI; it
-runs `ci.yml` with no `platforms`, so every platform runs; works out the version with core's `compute-bumps.sh`; goes
+runs `ci.yml` with no `platforms`, so every platform runs; works out the version with core's `compute-bumps.sh`, with the same patch floor for module CI changes that `release.yml` applies (D80); goes
 through the same `candidate-tag.sh` refusals; and runs the branch's own
 scripts, which is what is being tested. `wb track core --rc` follows its
 candidates. Publishing one is a `release: published` event, so `ecosystem.yml`

@@ -55,7 +55,10 @@ jobs:
       - name: Work out the version
         id: version
         run: |
-          IFS='|' read -r _ _ next severity _ <<< "$(.github/scripts/release/compute-bumps.sh | tail -n 1)"
+          # The same patch floor release.yml applies when files module CI
+          # reads from a core release have changed (D80).
+          floor="$(.github/scripts/release/detect-module-ci-changes.sh | sed -n 's/^force_severity=//p')"
+          IFS='|' read -r _ _ next severity _ <<< "$(WB_RELEASE_FORCE_SEVERITY="${floor}" .github/scripts/release/compute-bumps.sh | tail -n 1)"
           if [[ "${severity}" == "none" ]]; then
             echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
             exit 1
@@ -119,7 +122,10 @@ jobs:
       - name: Work out the version
         id: version
         run: |
-          IFS='|' read -r _ _ next severity _ <<< "$(.github/scripts/release/compute-bumps.sh | tail -n 1)"
+          # The same patch floor release.yml applies when files module CI
+          # reads from a core release have changed (D80).
+          floor="$(.github/scripts/release/detect-module-ci-changes.sh | sed -n 's/^force_severity=//p')"
+          IFS='|' read -r _ _ next severity _ <<< "$(WB_RELEASE_FORCE_SEVERITY="${floor}" .github/scripts/release/compute-bumps.sh | tail -n 1)"
           if [[ "${severity}" == "none" ]]; then
             echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
             exit 1
