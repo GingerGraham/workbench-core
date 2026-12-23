@@ -40,7 +40,17 @@ fi
 if [[ -n "${title}" ]]; then
     title_sev="$(_rel_commit_severity "${title}")"
     if [[ "${title_sev}" != "${branch_sev}" ]]; then
-        echo "::error::The commits on this branch make a ${branch_sev} release, but the pull request's title ('${title}') makes a ${title_sev} one, and the title is what releases. Change the title's type, or add ! for a breaking change, then run this again." >&2
+        if [[ "${title_sev}" == "none" ]]; then
+            what="wouldn't release at all"
+        else
+            what="makes a ${title_sev} release"
+        fi
+        case "${branch_sev}" in
+            major) want="add ! after its type, as in feat!:" ;;
+            minor) want="give it the type feat" ;;
+            *)     want="give it the type fix or perf" ;;
+        esac
+        echo "::error::The commits on this branch make a ${branch_sev} release, but the pull request's title ('${title}') ${what}, and the title is what releases. To match the commits, ${want}, then run this again." >&2
         exit 1
     fi
 fi

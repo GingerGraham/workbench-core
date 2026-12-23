@@ -2,8 +2,8 @@ name: Release candidate
 
 # D189: by hand, from a pull request's branch: Actions tab, or
 #   gh workflow run release-candidate.yml --ref <branch>
-# Runs core's full CI, then tags the branch's head vX.Y.Z-rc.N and publishes
-# an immutable pre-release. The same steps as module-release-candidate.yml
+# Checks the branch can have a candidate, runs core's full CI, then tags the
+# branch's head vX.Y.Z-rc.N and publishes an immutable pre-release. The same steps as module-release-candidate.yml
 # (D188), with core's own bump script, which this branch carries.
 on:
   workflow_dispatch:
@@ -16,9 +16,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The checks that can refuse a candidate, before CI, so a refusal takes
+  # seconds rather than the length of a CI run (D190). The candidate job
+  # runs them again before it publishes.
+  check:
+    name: check release candidate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Refuse main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "::error::main releases by itself on merge. Run this from the pull request's branch."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Find the branch's pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          pulls="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${OWNER}:${BRANCH}")"
+          title="$(jq -r '.[0].title // ""' <<< "${pulls}")"
+          printf '%s' "${title}" > "${RUNNER_TEMP}/pr-title"
+          echo "number=$(jq -r '.[0].number // ""' <<< "${pulls}")" >> "$GITHUB_OUTPUT"
+          [[ -n "${title}" ]] || echo "::notice::No open pull request for this branch, so its title wasn't compared with the commits."
+
+      - name: Work out the version
+        id: version
+        run: |
+          IFS='|' read -r _ _ next severity _ <<< "$(.github/scripts/release/compute-bumps.sh | tail -n 1)"
+          if [[ "${severity}" == "none" ]]; then
+            echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
+            exit 1
+          fi
+          title="$(cat "${RUNNER_TEMP}/pr-title")"
+          if [[ -n "${title}" ]]; then
+            tag="$(.github/scripts/module-release/candidate-tag.sh "${next}" "${severity}" "${title}")" || exit 1
+          else
+            tag="$(.github/scripts/module-release/candidate-tag.sh "${next}")" || exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Checks passed
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: echo "::notice::Checks passed. If CI passes too, this branch's candidate will be ${TAG}, unless another is published first."
+
   # Every platform: a candidate is what testers install.
   ci:
     name: ci
+    needs: check
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
