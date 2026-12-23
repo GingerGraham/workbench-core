@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-23
+
 ### Added
 
 - **Release candidates.** A change's author can publish a numbered candidate
