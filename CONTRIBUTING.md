@@ -231,10 +231,11 @@ candidate from your branch when you open the PR:
 A PR that wouldn't release (`docs`, `chore`, `ci`, `test`, `refactor`,
 `build`) opens as a normal PR, with "None: nothing here releases".
 
-`workbench-core` can't cut its own candidates yet. Until
-`.github/workflows/release-candidate.yml` is on `main`, open core PRs as
-normal ones, with "None: this repository can't cut candidates yet".
-Module repositories can, once they carry the caller in
+`workbench-core` cuts its own candidates the same way modules do, with
+`.github/workflows/release-candidate.yml`: run it on your branch, and it runs
+core's full CI on every platform, then publishes `vX.Y.Z-rc.N` as an immutable
+pre-release and comments it on your PR. Testers run `wb track core --rc`.
+Module repositories carry a caller instead, in
 [`docs/module-repo-standards.md`](docs/module-repo-standards.md#commit-ci-and-release-workflows).
 See [`docs/release-process.md`](docs/release-process.md#release-candidates-docsdecisions-logmd-d188)
 for what the workflow does.
