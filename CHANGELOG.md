@@ -4,6 +4,17 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Release candidates.** A change's author can publish a numbered candidate
+  such as `v1.3.0-rc.2` from a pull request's branch, as an immutable
+  pre-release that passed CI. `wb track <name> --rc` follows the newest
+  version, candidates included, with no waiting period, and moves to the
+  final release when it is out. `wb track <name> --latest` goes back to
+  releases only, which can be an older version. Nothing changes for anyone
+  who doesn't opt in: releases, `bootstrap.sh` and the default tracking
+  ignore candidates.
+
 ## [2.46.3] - 2026-12-23
 
 ### Changed

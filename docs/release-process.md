@@ -179,6 +179,35 @@ release branch being cut from stale or divergent content.
 
 See `docs/decisions-log.md` D67, D69.
 
+## Release candidates (docs/decisions-log.md D188)
+
+A merge to `main` that carries a `feat` or `fix` is released. A release
+candidate is the way to put a change in front of testers first: a fixed,
+immutable, CI-passed version they opt into, which hands them to the final
+release when it lands.
+
+- **Cut from a pull request's branch, never from `main`.** The workflow
+  refuses `main`, because `main` releases on merge. Start it by hand, from
+  the branch: `gh workflow run release-candidate.yml --ref <branch>`, or the
+  Actions tab. GitHub offers a `workflow_dispatch` workflow only once the file
+  is on the default branch.
+- **Naming.** `vX.Y.Z-rc.N`. `X.Y.Z` is what the branch would release as,
+  worked out the way the release does it (`compute-bump.sh`); `N` starts at 1
+  and counts up for that `X.Y.Z`. A branch with nothing that would cause a
+  release can't have a candidate.
+- **What is published.** The branch's head, tagged and released as an
+  immutable GitHub **pre-release**, after the module's full CI (every
+  platform) passes. No version file is bumped in the tree.
+- **A merge is still what releases.** A candidate changes nothing about
+  `main`, the release PR or the final tag. Release scripts ignore candidate
+  tags when they look for the previous release.
+- **Testers** run `wb track <name> --rc`, and `wb track <name> --latest` to
+  go back. Hosts that don't opt in never see a candidate, including through
+  `bootstrap.sh` and `core_ref`.
+
+Core's own candidates need a `release-candidate.yml` of its own. It follows
+once a module has proved the shape.
+
 ## Releasing CI changes to modules
 
 Every module repo's own thin `.github/workflows/{ci,pr-check,release}.yml`

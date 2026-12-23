@@ -29,7 +29,7 @@ _wb_dev_prompt_one() {
     local name="$1" current answer
 
     current="$(workbench_module_conf_get "${name}" TRACK_MODE latest)"
-    printf '%s (currently: %s) — keep, or switch to [b]ranch/[t]ag/[c]ommit/[l]atest? [k]: ' "${name}" "${current}"
+    printf '%s (currently: %s) — keep, or switch to [b]ranch/[t]ag/[c]ommit/[l]atest/[r]c? [k]: ' "${name}" "${current}"
     if ! read -r answer; then
         echo
         return 0
@@ -65,6 +65,9 @@ _wb_dev_prompt_one() {
             ;;
         l|L)
             workbench_cmd_track "${name}" --latest
+            ;;
+        r|R)
+            workbench_cmd_track "${name}" --rc
             ;;
         *)
             log_warn "wb dev: unrecognised answer '${answer}' — leaving '${name}' unchanged"

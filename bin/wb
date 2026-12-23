@@ -168,7 +168,7 @@ MANAGING MODULES
   revert <name> [<version>] [--list]
                                Go back to a version still on this machine and
                                stay there. No network needed.
-  track <name> --latest | --branch <b> | --tag <t> | --commit <sha>
+  track <name> --latest | --rc | --branch <b> | --tag <t> | --commit <sha>
                                Pin what a module tracks, then sync it once.
   trust [<name> | --revoke <name>]
                                Let a module that isn't one of workbench's own
@@ -4725,12 +4725,14 @@ EOF
 
 _wb_help_track() {
     cat <<'EOF'
-Usage: wb track <name> --latest | --branch <b> | --tag <t> | --commit <sha>
+Usage: wb track <name> --latest | --rc | --branch <b> | --tag <t> | --commit <sha>
 
 Sets what a registered module tracks, then syncs it once immediately.
-Exactly one of the four flags is required:
+Exactly one of the five flags is required:
 
   --latest          Newest vX.Y.Z tag (the default, production mode).
+  --rc              Newest version including release candidates. Moves to
+                       the final release when it is out.
   --branch <b>      A branch's moving tip, re-checked every cycle. Also
                        drops the whole-host sync cadence to 5 minutes for
                        as long as anything is on branch: tracking.

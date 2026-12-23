@@ -41,6 +41,44 @@ Release automation (`.github/workflows/release.yml` /
 release pipeline, but bumps only your repo's overall version/tag — module
 repos have no per-file script version to bump individually.
 
+A sixth thin caller, `.github/workflows/release-candidate.yml`, lets someone
+cut a release candidate from a pull request's branch (D188). It is a
+`workflow_dispatch` workflow that runs the module's full CI and then calls
+`module-release-candidate.yml`; `platforms` is left out on purpose, so a
+candidate runs every platform. Both `uses:` lines pin the same
+`workbench-core` tag, one from a release that carries the reusable
+workflow. `workbench-template` carries the file too. Canonical content, with
+`<module>` and the core tag filled in:
+
+```yaml
+name: Release candidate
+
+# By hand, from a pull request's branch: Actions tab, or
+#   gh workflow run release-candidate.yml --ref <branch>
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    permissions:
+      contents: read
+    uses: GingerGraham/workbench-core/.github/workflows/module-ci.yml@<core tag>
+    with:
+      module_name: <module>
+
+  candidate:
+    needs: ci
+    permissions:
+      contents: read
+    uses: GingerGraham/workbench-core/.github/workflows/module-release-candidate.yml@<core tag>
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+```
+
 Dependabot's grouped core-workflow PR (D109) merges itself through a fifth
 thin caller, `.github/workflows/dependabot-automerge.yml`, which calls
 `module-dependabot-automerge.yml`. It acts only on the `workbench-core`

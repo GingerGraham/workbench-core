@@ -1,0 +1,110 @@
+name: Module Release Candidate
+
+# Reusable workflow (D188) called by each module repo's
+# release-candidate.yml, by hand, from a pull request's branch. Tags the
+# branch's head vX.Y.Z-rc.N and publishes an immutable pre-release. X.Y.Z is
+# what the branch would release as; N counts up from 1.
+on:
+  workflow_call:
+    inputs:
+      core_ref:
+        description: "workbench-core ref to pull the release scripts from. Empty (default) resolves to core's latest published release."
+        required: false
+        type: string
+        default: ""
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        description: "Private key for the release GitHub App (RELEASE_APP_ID var + this secret, D28)."
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: module-release-candidate-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: publish release candidate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "::error::main releases by itself on merge. Run this from the pull request's branch."
+          exit 1
+
+      - name: "Resolve core_ref (default: workbench-core's latest published release)"
+        id: core
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_CORE_REF: ${{ inputs.core_ref }}
+        run: |
+          ref="${INPUT_CORE_REF}"
+          [[ -n "${ref}" ]] || ref="$(gh api repos/GingerGraham/workbench-core/releases/latest --jq .tag_name)"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Checkout workbench-core@${{ steps.core.outputs.ref }} (for the shared release scripts)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GingerGraham/workbench-core
+          ref: ${{ steps.core.outputs.ref }}
+          path: _core
+          persist-credentials: false
+
+      - name: Work out the version
+        id: version
+        run: |
+          IFS='|' read -r _ _ next severity _ <<< "$(_core/.github/scripts/module-release/compute-bump.sh)"
+          if [[ "${severity}" == "none" ]]; then
+            echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
+            exit 1
+          fi
+          last="$(git tag --list "v${next}-rc.*" | sed -E 's/^.*-rc\.//' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+          echo "tag=v${next}-rc.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Minted only now, after every core script has finished (D119).
+      - name: Mint release App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # Through the API, not git or gh in the workspace: core's scripts ran
+      # there (D119). Creating the release also creates its tag.
+      - name: Publish the pre-release
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SHA: ${{ steps.version.outputs.sha }}
+          MODULE: ${{ github.event.repository.name }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { TAG, SHA, MODULE } = process.env;
+            const name = MODULE.replace(/^workbench-/, '');
+            const { data: release } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: TAG,
+              target_commitish: SHA,
+              name: TAG,
+              prerelease: true,
+              make_latest: 'false',
+              body: `Release candidate from \`${context.ref.replace('refs/heads/', '')}\`.\n\nTry it: \`wb track ${name} --rc\`\nGo back: \`wb track ${name} --latest\``,
+            });
+            if (release.immutable !== true) {
+              core.warning(`${TAG} was not reported as immutable when it was created. Hosts wait until it is.`);
+            }
+            core.notice(`Published ${release.html_url}`);

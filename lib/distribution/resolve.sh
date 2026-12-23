@@ -118,18 +118,18 @@ _wb_gh_tags_name_sha_pairs() {
 # Prints "<tag>|<sha>" for the highest clean vX.Y.Z tag, or nothing (exit 1)
 # if the repo has no clean tags or the API call failed.
 workbench_resolve_latest_tag_public() {
-    local owner="$1" repo="$2" pairs best_tag="" best_sha=""
+    local owner="$1" repo="$2" channel="${3:-latest}" pairs best_tag="" best_sha=""
     pairs="$(_wb_gh_tags_name_sha_pairs "${owner}" "${repo}")" || return 1
     [[ -z "${pairs}" ]] && return 1
 
     local line tag sha cmp
     while IFS='|' read -r tag sha; do
         [[ -z "${tag}" ]] && continue
-        _wb_semver_is_clean_tag "${tag}" || continue
+        _wb_semver_in_channel "${tag}" "${channel}" || continue
         if [[ -z "${best_tag}" ]]; then
             best_tag="${tag}"; best_sha="${sha}"
         else
-            cmp="$(_wb_semver_cmp "${tag}" "${best_tag}")"
+            cmp="$(_wb_semver_cmp_release "${tag}" "${best_tag}")"
             [[ "${cmp}" == "1" ]] && { best_tag="${tag}"; best_sha="${sha}"; }
         fi
     done <<< "${pairs}"
@@ -249,7 +249,7 @@ workbench_resolve_tag_ls_remote() {
 # the no-git path to GitHub's codeload specifically; the private path has no
 # such constraint).
 workbench_resolve_latest_tag_ls_remote() {
-    local url="$1" out best_tag="" best_sha="" sha ref tag cmp next_ref next_sha
+    local url="$1" channel="${2:-latest}" out best_tag="" best_sha="" sha ref tag cmp next_ref next_sha
     out="$(git ls-remote --tags "${url}" 2>/dev/null)" || return 1
     [[ -z "${out}" ]] && return 1
 
@@ -268,7 +268,7 @@ workbench_resolve_latest_tag_ls_remote() {
             */\^\{\}) continue ;; # handled via the lookahead below
         esac
         tag="${ref#refs/tags/}"
-        _wb_semver_is_clean_tag "${tag}" || continue
+        _wb_semver_in_channel "${tag}" "${channel}" || continue
 
         # If the very next line peels this same tag, prefer its sha.
         if [[ $((i + 1)) -lt ${#lines[@]} ]]; then
@@ -282,7 +282,7 @@ workbench_resolve_latest_tag_ls_remote() {
         if [[ -z "${best_tag}" ]]; then
             best_tag="${tag}"; best_sha="${sha}"
         else
-            cmp="$(_wb_semver_cmp "${tag}" "${best_tag}")"
+            cmp="$(_wb_semver_cmp_release "${tag}" "${best_tag}")"
             [[ "${cmp}" == "1" ]] && { best_tag="${tag}"; best_sha="${sha}"; }
         fi
     done

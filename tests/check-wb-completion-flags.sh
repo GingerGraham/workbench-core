@@ -58,7 +58,7 @@ check_flags() {
 check_flags "wb add"        "$(flags_of add)"          --private --allow-hooks --fork --accept-third-party --skip-layer --stage-only --latest --keep-version --yes
 check_flags "wb trust"      "$(flags_of trust)"        --revoke --yes
 check_flags "wb policy"     "$(flags_of policy)"       --file
-check_flags "wb track"      "$(flags_of track)"        --latest --branch --tag --commit
+check_flags "wb track"      "$(flags_of track)"        --latest --rc --branch --tag --commit
 check_flags "wb install"    "$(flags_of install)"      --bundle --use-files --keep-files --follow --accept-third-party --yes
 check_flags "wb remove"     "$(flags_of remove)"       --restore --yes
 check_flags "wb revert"     "$(flags_of revert)"       --list --yes

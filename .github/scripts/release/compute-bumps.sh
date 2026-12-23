@@ -16,7 +16,7 @@ source "${SCRIPT_DIR}/lib.sh"
 
 cd "${REPO_ROOT}" || exit 1
 
-PREV_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)"
+PREV_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD 2>/dev/null || true)"
 if [[ -z "${PREV_TAG}" ]]; then
     # No baseline tag yet — e.g. the very push that merges this pipeline in,
     # before v1.0.0 (§7) has actually been tagged. A clean no-op plan, not a

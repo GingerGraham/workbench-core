@@ -4,13 +4,14 @@ How `workbench-core` decides what commit of a module is deployed, and when.
 See `docs/architecture.md` §9 for the design rationale (D5-D8); this document is
 the concrete, on-disk/behavioural contract.
 
-## The four `TRACK_MODE` states
+## The five `TRACK_MODE` states
 
 Persisted per module in `sync.conf` (`contracts/state-schema.md`):
 
 | `TRACK_MODE` | Meaning | Re-checked every cycle? |
 |---|---|---|
 | `latest` (default) | Highest tag matching `X.Y.Z`, optionally `v`-prefixed | Yes |
+| `rc` | Highest of the clean tags and `X.Y.Z-rc.N` tags; a release beats its own candidates (`v1.3.0` > `v1.3.0-rc.9`), and candidates compare by number (`rc.10` > `rc.9`) | Yes |
 | `branch:<name>` | A branch's current tip | Yes (this is the point) |
 | `tag:<name>` | An exact tag, clean or pre-release | No — re-verified only, never re-resolved |
 | `commit:<sha>` | An exact commit | No — re-verified only |
@@ -19,7 +20,15 @@ Persisted per module in `sync.conf` (`contracts/state-schema.md`):
 `wb track <name> --tag <t>` / `--commit <sha>`; each cycle re-confirms the
 pin still exists upstream but never advances it on its own.
 
-**A moved tag is refused** (docs/decisions-log.md D180). For `latest` and
+**Release candidates (docs/decisions-log.md D188):** `rc` resolves like
+`latest`, through the same public or `git ls-remote` path, over a wider set of
+tags. `latest` and `core_ref` never see a candidate. The moved-tag and
+immutable-release checks apply to `rc`; the release cooldown does not, because
+being early is the point of a candidate. `wb track <name> --latest` from a
+candidate returns to the highest clean tag, which can be older than the
+candidate: the engine compares commits, not order.
+
+**A moved tag is refused** (docs/decisions-log.md D180). For `latest`, `rc` and
 `tag:`, if the tag a host deployed (`TRACK_REF`) now names a commit other
 than `RESOLVED_SHA`, the sync refuses it, on every path (scheduled or
 interactive), and the module stays on the commit it has. `HELD_VERSION`
@@ -41,7 +50,7 @@ for a withdrawn version. Core is never refused.
 
 | Repo visibility | `TRACK_MODE` | Resolution | Fetch |
 |---|---|---|---|
-| Public | `latest` / `tag:` / `commit:` | GitHub API (unauthenticated) | GitHub codeload tarball — **no `git` anywhere** |
+| Public | `latest` / `rc` / `tag:` / `commit:` | GitHub API (unauthenticated) | GitHub codeload tarball — **no `git` anywhere** |
 | Public | `branch:<name>` | `git ls-remote` | Shallow clone-and-discard (git as transport only) |
 | Private | any | `git ls-remote` (via the deploy key, `lib/ssh/bootstrap.sh`) | Shallow clone-and-discard |
 
@@ -132,11 +141,11 @@ resolved for `RELEASE_COOLDOWN_DAYS` (`scheduler.conf`, default 3 days;
 timestamps, no extra API calls. Gives the maintainer a window to delete a
 bad tag before it reaches every host. Interactive commands (`wb
 update`/`wb add`/`wb track`) adopt immediately, and `branch:`/`tag:`/
-`commit:` modes are unaffected — cooldown only applies to `latest`.
+`commit:` modes are unaffected — cooldown only applies to `latest`, not to `rc`.
 
 **Immutable releases (docs/decisions-log.md D181):** for an official
-repository (core's own, or one in the shipped `modules.list`), a `latest`
-release is adopted only once GitHub reports a published release for its tag
+repository (core's own, or one in the shipped `modules.list`), a `latest` or
+`rc` release is adopted only once GitHub reports a published release for its tag
 with `immutable: true`. Otherwise the module stays on its current commit,
 `HELD_VERSION` says why, and the next sync asks again. A `tag:` pin to a
 release that isn't immutable is adopted with a warning. `commit:`/`branch:`,

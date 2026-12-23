@@ -450,7 +450,7 @@ _wb_add_returning() {
     local mode snapshot facts label sha pinned="true" newest newest_label="" newest_sha="" choice layer_id
     mode="$(workbench_module_conf_get "${name}" TRACK_MODE latest)"
     case "${mode}" in
-        latest|branch:*) pinned="false" ;;
+        latest|rc|branch:*) pinned="false" ;;
     esac
     snapshot="$(_wb_revert_current "${name}")"
     facts="$(_wb_revert_facts "${name}" "${snapshot}")"
