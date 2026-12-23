@@ -200,6 +200,45 @@ checklist above — fill it in rather than deleting it. `pr-check.yml`
 enforces the commit-format rule automatically; everything else is
 checked by a human (currently just Graham) at review time.
 
+### Release candidates
+
+A merge to `main` that carries a `feat`, `fix`, `perf` or `!` is
+released straight away. To let people try a change first, cut a release
+candidate from your branch when you open the PR:
+
+1. Merge `main` into your branch, and run the stale-base check in
+   [`docs/release-process.md`](docs/release-process.md#the-changelog-discipline).
+   A branch that would release as a version that is already out can't
+   have a candidate.
+2. Title the PR with the type of your branch's highest-severity commit,
+   and `!` if any commit is breaking. The candidate's version comes from
+   your commits, and the release's from the title, so a mismatch is
+   refused.
+3. Open the PR as a **draft**, and write "Pending" under "Release
+   candidate" in the description.
+4. Start the candidate: `gh workflow run release-candidate.yml --ref
+   <your-branch>`, or **Actions → Release candidate → Run workflow** on
+   your branch. It runs the full CI on every platform, then publishes
+   `vX.Y.Z-rc.N` as an immutable pre-release.
+5. The workflow comments the candidate and its link on your PR. Copy the
+   link into "Release candidate", newest first.
+6. Testers run `wb track core --rc` (or `wb track <module> --rc` in a
+   module repository). After a change that needs testing again, cut
+   another candidate; each one counts up (`-rc.2`, `-rc.3`).
+7. Once a candidate has been tried, mark the PR ready for review. Merging
+   it releases `vX.Y.Z`, and everyone on `--rc` moves to it by themselves.
+
+A PR that wouldn't release (`docs`, `chore`, `ci`, `test`, `refactor`,
+`build`) opens as a normal PR, with "None: nothing here releases".
+
+`workbench-core` can't cut its own candidates yet. Until
+`.github/workflows/release-candidate.yml` is on `main`, open core PRs as
+normal ones, with "None: this repository can't cut candidates yet".
+Module repositories can, once they carry the caller in
+[`docs/module-repo-standards.md`](docs/module-repo-standards.md#commit-ci-and-release-workflows).
+See [`docs/release-process.md`](docs/release-process.md#release-candidates-docsdecisions-logmd-d188)
+for what the workflow does.
+
 ## Questions
 
 Open an issue — the

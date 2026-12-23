@@ -100,3 +100,44 @@ than silently reinterpreting one of these away:
   links to design docs in it, and links out of it are absolute URLs. A
   change to a `wb` command or user-facing flag updates
   `docs/guide/commands.md` in the same change.
+
+## Pull requests and release candidates
+
+A pull request that would release gets a release candidate, and opens as
+a draft until the candidate has been tested (`docs/decisions-log.md`
+D189). It "would release" when its title's type is `feat`, `fix` or
+`perf`, or it carries `!`.
+
+1. Merge `main` into the branch and run the stale-base check in
+   `docs/release-process.md` first. The candidate workflow refuses a
+   branch that would release as a version that is already out.
+2. Give the PR title the type of the branch's highest-severity commit,
+   with `!` if any commit is breaking. The candidate's version comes from
+   the commits and the release's from the title, so the workflow refuses
+   a mismatch.
+3. Open the PR as a draft. Under "Release candidate" in the description,
+   write "Pending".
+4. Start the candidate from the branch:
+   `gh workflow run release-candidate.yml --ref <branch>`. It runs the
+   full CI on every platform first, so it takes a while. Wait for it to
+   finish (`gh run watch`).
+5. The workflow comments the candidate's tag, its release link and
+   `wb track core --rc` on the PR. Copy the link into the "Release
+   candidate" section, newest first. If the run fails, put the run's link
+   and the reason there instead, and fix it.
+6. After you push a change that needs testing again, cut another
+   candidate and add it to the top of that list. A push that changes only
+   docs or tests doesn't need one.
+7. Leave the PR as a draft. A person marks it ready once they have tried
+   the candidate. Don't mark it ready or merge it unless you're asked to.
+
+If you can't start the workflow, for example because your token can't
+dispatch workflows, say so in the "Release candidate" section and in your
+reply, and give the command for a person to run.
+
+A PR that wouldn't release (`docs`, `chore`, `ci`, `test`, `refactor`,
+`build`) opens as a normal pull request, with "None: nothing here
+releases" under "Release candidate". So does any PR while `main` has no
+`.github/workflows/release-candidate.yml`, with "None: this repository
+can't cut candidates yet". Release and Dependabot PRs are opened by
+automation and stay as they are.

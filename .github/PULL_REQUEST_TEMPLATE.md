@@ -8,6 +8,15 @@
      implements or requires (e.g. "Implements D31"). Leave blank if
      neither applies. -->
 
+## Release candidate
+
+<!-- For a PR that would release (feat, fix, perf or !): open it as a draft,
+     cut a candidate from this branch, and list it here, newest first, e.g.
+     "[v2.47.0-rc.1](<release link>), wb track core --rc". The candidate
+     workflow comments the link on this PR. Otherwise write "None: nothing
+     here releases", or "None: this repository can't cut candidates yet".
+     See CONTRIBUTING.md, "Release candidates". -->
+
 ## Type of change
 
 - [ ] `feat` — new capability (minor bump)

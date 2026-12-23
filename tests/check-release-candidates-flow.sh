@@ -78,6 +78,27 @@ fi
 out="$(update)"
 if [[ "$(deployed)" == "v1.1.0" ]]; then ok "latest: stays on the release, the candidate is ignored"; else fail "latest: on '$(deployed)': ${out}"; fi
 
+# Core on a candidate: VERSION in its tree reads the release before it, so
+# 'wb version' and the first line of 'wb status' say which candidate (D189).
+core_before="$(workbench_module_conf_get core TRACK_REF "")"
+workbench_module_conf_set core TRACK_REF v9.1.0-rc.2
+ver="$(bash "${WB}" version </dev/null 2>&1)"
+status_line="$(bash "${WB}" status </dev/null 2>&1 | head -n 1)"
+if [[ "${ver}" == *"(following v9.1.0-rc.2)"* && "${status_line}" == *"(following v9.1.0-rc.2), Core API"* ]]; then
+    ok "core on a candidate: wb version and wb status name it"
+else
+    fail "core candidate note: version '${ver}', status '${status_line}'"
+fi
+workbench_module_conf_set core TRACK_REF v9.1.0
+ver="$(bash "${WB}" version </dev/null 2>&1)"
+status_line="$(bash "${WB}" status </dev/null 2>&1 | head -n 1)"
+if [[ "${ver}" != *"following"* && "${status_line}" != *"following"* ]]; then
+    ok "core on a release: no note"
+else
+    fail "core release shows a note: version '${ver}', status '${status_line}'"
+fi
+workbench_module_conf_set core TRACK_REF "${core_before}"
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

@@ -193,8 +193,24 @@ release when it lands.
   is on the default branch.
 - **Naming.** `vX.Y.Z-rc.N`. `X.Y.Z` is what the branch would release as,
   worked out the way the release does it (`compute-bump.sh`); `N` starts at 1
-  and counts up for that `X.Y.Z`. A branch with nothing that would cause a
-  release can't have a candidate.
+  and counts up for that `X.Y.Z` (`candidate-tag.sh`). A branch with nothing
+  that would cause a release can't have a candidate.
+- **Refused when the branch is behind** (D189). `compute-bump.sh` counts
+  from the newest release in the branch's own history. If `main` has
+  released since the branch was cut, that can be a version that is already
+  out, and its candidates would sit below that release, where nobody on
+  `--rc` is offered them. The workflow refuses any `X.Y.Z` that isn't above
+  every release tag, and says to merge `main` into the branch.
+- **Refused when the PR title disagrees** (D189). The candidate's version
+  comes from the branch's commits; the release's comes from the PR title,
+  because the PR is squash-merged. If the branch's open PR has a title
+  whose severity differs (a `fix:` title on a branch with a `feat:` commit,
+  or a breaking branch without `!`), testers could be left on a candidate
+  whose release never comes, so the workflow refuses. With no open PR,
+  nothing is compared.
+- **Where the link goes.** The workflow comments the candidate, its release
+  link and the `wb track` commands on the branch's open PR, and writes the
+  same lines to the run's summary.
 - **What is published.** The branch's head, tagged and released as an
   immutable GitHub **pre-release**, after the module's full CI (every
   platform) passes. No version file is bumped in the tree.
@@ -204,6 +220,15 @@ release when it lands.
 - **Testers** run `wb track <name> --rc`, and `wb track <name> --latest` to
   go back. Hosts that don't opt in never see a candidate, including through
   `bootstrap.sh` and `core_ref`.
+- **Drafts until tested** (D189). A PR that would release opens as a
+  draft, with a candidate cut at the same time, and its "Release candidate"
+  section lists each candidate, newest first. A person marks it ready once
+  a candidate has been tried. A PR that wouldn't release opens as a normal
+  PR. `CONTRIBUTING.md` "Release candidates" has the steps, and `AGENTS.md`
+  the same rule for agents.
+- **Core on a candidate.** `VERSION` in a candidate's tree still reads the
+  release before it. When core itself follows a candidate, `wb version` and
+  the first line of `wb status` add "(following vX.Y.Z-rc.N)".
 
 Core's own candidates need a `release-candidate.yml` of its own. It follows
 once a module has proved the shape.

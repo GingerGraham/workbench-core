@@ -4,6 +4,17 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`wb version` and `wb status` say when core is on a release candidate**,
+  as in "workbench-core 2.46.3 (following v2.47.0-rc.1)". A candidate's
+  own version file still reads the release before it.
+- **A release candidate is refused when it couldn't be followed by its
+  release**: when the branch would release as a version that is already
+  out, or when the pull request's title would release at a different level
+  than the branch's commits. The workflow says which, and what to change.
+  It also comments the candidate and how to try it on the pull request.
+
 ## [2.47.0] - 2026-12-23
 
 ### Added

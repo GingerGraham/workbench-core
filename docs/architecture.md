@@ -508,7 +508,9 @@ compliance is deferred to the future extension-validation work (out of
 scope here). Pre-release/RC-style tags (`v1.2.4-rc2`) are fully valid
 *inputs* to an explicit `tag:` pin — useful for exactly the "test this
 specific candidate" workflow — they're just excluded from the automatic
-`latest` chain.
+`latest` chain. Candidates shaped exactly `vX.Y.Z-rc.N` are also followed by
+`TRACK_MODE=rc`, which takes the highest of releases and candidates, a
+release beating its own candidates (`docs/decisions-log.md` D188).
 
 **Semver comparison is pure bash, bash-3.2-compatible, no external
 dependency beyond what's already assumed** (no `sort -V`, no `python3`, no
@@ -742,3 +744,12 @@ merge commit and publishes the GitHub Release once that PR merges. See
 Commit scoping rules, the `core`-scope convention, the CHANGELOG
 discipline this builds on, and what to do if a release fails its own
 safety net.
+
+Release candidates (D188, D189) sit in front of that pipeline without
+changing it. A pull request that would release opens as a draft, and a
+candidate `vX.Y.Z-rc.N` is cut from its branch by hand: an immutable
+pre-release, after the full CI. Hosts that opt in with `wb track <name>
+--rc` get it, and move to `vX.Y.Z` when the merge releases it. The
+candidate workflow refuses a version that is already out and a PR title
+whose severity differs from the branch's commits, so a candidate always
+has a release coming after it.

@@ -1119,9 +1119,20 @@ _wb_cmd_update() {
 }
 
 # ── version ────────────────────────────────────────────────────────────────
+# _wb_core_candidate_note
+# " (following vX.Y.Z-rc.N)" when core itself is on a release candidate, and
+# nothing otherwise. VERSION in a candidate's tree still reads the release
+# before it, because nothing is bumped on the branch (D188, D189).
+_wb_core_candidate_note() {
+    local ref
+    ref="$(workbench_module_conf_get core TRACK_REF "")"
+    _wb_semver_is_rc_tag "${ref}" || return 0
+    printf ' (following %s)' "${ref}"
+}
+
 _wb_cmd_version() {
     local recorded
-    log_info "workbench-core release: $(_workbench_release_version)"
+    log_info "workbench-core release: $(_workbench_release_version)$(_wb_core_candidate_note)"
     # D138: the level a module's core_api: range is checked against.
     log_info "Core API: ${_WB_CORE_API_VERSION_CURRENT}"
     if recorded="$(_workbench_core_api_recorded_drift)"; then
@@ -1190,7 +1201,7 @@ _wb_cmd_status() {
     # level a module is checked against — and the D108 check below uses it
     # too, so this line and the per-module lines can't disagree.
     status_api="${_WB_CORE_API_VERSION_CURRENT}"
-    printf 'workbench-core %s, Core API %s\n' "$(_workbench_release_version)" "${status_api}"
+    printf 'workbench-core %s%s, Core API %s\n' "$(_workbench_release_version)" "$(_wb_core_candidate_note)" "${status_api}"
     if recorded="$(_workbench_core_api_recorded_drift)"; then
         printf "  the version file still records Core API %s; the next 'wb update' or 'wb apply' rewrites it\n" "${recorded}"
     fi
