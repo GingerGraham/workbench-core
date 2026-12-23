@@ -15,6 +15,12 @@ All notable changes to `workbench-core` are documented here.
   who doesn't opt in: releases, `bootstrap.sh` and the default tracking
   ignore candidates.
 
+## [2.46.3] - 2026-12-23
+
+### Changed
+
+- Publish module-consumed CI changes since v2.46.2 (.github/actions, module-*.yml, .github/scripts/module-ci, .github/scripts/ci/decide-platforms.sh) so module CI picks them up (D80, D95, D178).
+
 ## [2.46.2] - 2026-12-22
 
 ### Fixed
