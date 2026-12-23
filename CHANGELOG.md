@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.48.0] - 2026-12-23
+
 ### Added
 
 - **`wb version` and `wb status` say when core is on a release candidate**,
