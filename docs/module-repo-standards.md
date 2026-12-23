@@ -47,8 +47,10 @@ cut a release candidate from a pull request's branch (D188). It is a
 `module-release-candidate.yml`; `platforms` is left out on purpose, so a
 candidate runs every platform. Both `uses:` lines pin the same
 `workbench-core` tag, one from a release that carries the reusable
-workflow. `workbench-template` carries the file too. Canonical content, with
-`<module>` and the core tag filled in:
+workflow. The `candidate` job reads the branch's open pull request, to
+compare its title with the commits, so it needs `pull-requests: read`.
+Add the file to `workbench-template` as well, so new modules start with it.
+Canonical content, with `<module>` and the core tag filled in:
 
 ```yaml
 name: Release candidate
@@ -74,6 +76,7 @@ jobs:
     needs: ci
     permissions:
       contents: read
+      pull-requests: read
     uses: GingerGraham/workbench-core/.github/workflows/module-release-candidate.yml@<core tag>
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -339,6 +342,35 @@ than silently reinterpreting one of these away:
   or design history in them (those go in `docs/dev/`), links out of the
   repo are absolute, and a change to a function, alias, installer or
   setting updates `docs/reference.md` in the same change.
+
+## Pull requests and release candidates
+
+A pull request that would release gets a release candidate, and opens as
+a draft until the candidate has been tested. It "would release" when its
+title's type is `feat`, `fix` or `perf`, or it carries `!`. The full
+steps are in [`CONTRIBUTING.md`](CONTRIBUTING.md#release-candidates):
+
+1. Merge `main` into the branch first. A branch that would release as a
+   version that is already out can't have a candidate.
+2. Give the PR title the type of the branch's highest-severity commit,
+   with `!` if any commit is breaking. The workflow refuses a mismatch.
+3. Open the PR as a draft, with "Pending" under "Release candidate".
+4. Run `gh workflow run release-candidate.yml --ref <branch>`, and wait
+   for it (`gh run watch`). It runs the full CI first.
+5. The workflow comments the candidate's link and
+   `wb track <module> --rc` on the PR. Copy the link into "Release
+   candidate", newest first. If the run fails, put the run's link and the
+   reason there, and fix it.
+6. Cut another candidate after any push that needs testing again.
+7. Leave the PR as a draft. A person marks it ready once they have tried
+   the candidate. Don't mark it ready or merge it unless you're asked to.
+
+If you can't start the workflow, say so in the PR and in your reply, with
+the command for a person to run. A PR that wouldn't release opens as a
+normal PR, with "None: nothing here releases". So does any PR while
+`main` has no `.github/workflows/release-candidate.yml`, with "None: this
+repository can't cut candidates yet". Release and Dependabot PRs are
+opened by automation and stay as they are.
 ````
 
 ### `CLAUDE.md` (repo root) — identical to core's, no module-specific content at all
@@ -427,6 +459,35 @@ than silently reinterpreting one of these away:
   or design history in them (those go in `docs/dev/`), links out of the
   repo are absolute, and a change to a function, alias, installer or
   setting updates `docs/reference.md` in the same change.
+
+## Pull requests and release candidates
+
+A pull request that would release gets a release candidate, and opens as
+a draft until the candidate has been tested. It "would release" when its
+title's type is `feat`, `fix` or `perf`, or it carries `!`. The full
+steps are in [`CONTRIBUTING.md`](../CONTRIBUTING.md#release-candidates):
+
+1. Merge `main` into the branch first. A branch that would release as a
+   version that is already out can't have a candidate.
+2. Give the PR title the type of the branch's highest-severity commit,
+   with `!` if any commit is breaking. The workflow refuses a mismatch.
+3. Open the PR as a draft, with "Pending" under "Release candidate".
+4. Run `gh workflow run release-candidate.yml --ref <branch>`, and wait
+   for it (`gh run watch`). It runs the full CI first.
+5. The workflow comments the candidate's link and
+   `wb track <module> --rc` on the PR. Copy the link into "Release
+   candidate", newest first. If the run fails, put the run's link and the
+   reason there, and fix it.
+6. Cut another candidate after any push that needs testing again.
+7. Leave the PR as a draft. A person marks it ready once they have tried
+   the candidate. Don't mark it ready or merge it unless you're asked to.
+
+If you can't start the workflow, say so in the PR and in your reply, with
+the command for a person to run. A PR that wouldn't release opens as a
+normal PR, with "None: nothing here releases". So does any PR while
+`main` has no `.github/workflows/release-candidate.yml`, with "None: this
+repository can't cut candidates yet". Release and Dependabot PRs are
+opened by automation and stay as they are.
 ````
 
 ### `.claude/skills/conventional-commits/SKILL.md`
@@ -482,9 +543,14 @@ as the first time you check the title.
 - [ ] `CHANGELOG.md`'s `[Unreleased]` section has an entry for anything
       user-facing — the release workflow refuses to cut a release with
       an empty one.
+- [ ] If the title's type releases (`feat`, `fix`, `perf` or `!`), it
+      matches the branch's highest-severity commit, the PR opens as a
+      draft, and a release candidate is cut from the branch
+      (`CONTRIBUTING.md`, "Release candidates"). The candidate's version
+      comes from the commits and the release's from the title.
 
 Full mechanics live in `workbench-core`'s `docs/release-process.md` and
-`docs/decisions-log.md` (D40, D47, D57).
+`docs/decisions-log.md` (D40, D47, D57, D188, D189).
 ````
 
 ## Guard scripts every module repo carries
@@ -585,6 +651,15 @@ rollout — nine of the eleven module repos turned out not to have
 
 <!-- Issue link, and/or the workbench-core docs/decisions-log.md decision
      this implements or requires. Leave blank if neither applies. -->
+
+## Release candidate
+
+<!-- For a PR that would release (feat, fix, perf or !): open it as a draft,
+     cut a candidate from this branch, and list it here, newest first, e.g.
+     "[v1.4.0-rc.1](<release link>), wb track <module> --rc". The candidate
+     workflow comments the link on this PR. Otherwise write "None: nothing
+     here releases", or "None: this repository can't cut candidates yet".
+     See CONTRIBUTING.md, "Release candidates". -->
 
 ## Type of change
 
@@ -934,6 +1009,35 @@ documentation, and every run on `main`, runs `ubuntu-latest` only.
 Validate the manifest with
 `lib/manifest/validate.sh` from a `workbench-core` checkout (or let CI
 do it for you).
+
+### Release candidates
+
+A merge to `main` that carries a `feat`, `fix`, `perf` or `!` is
+released straight away. To let people try a change first, cut a release
+candidate from your branch when you open the PR:
+
+1. Merge `main` into your branch. A branch that would release as a
+   version that is already out can't have a candidate.
+2. Title the PR with the type of your branch's highest-severity commit,
+   and `!` if any commit is breaking. The candidate's version comes from
+   your commits and the release's from the title, so a mismatch is
+   refused.
+3. Open the PR as a **draft**, and write "Pending" under "Release
+   candidate" in the description.
+4. Start the candidate: `gh workflow run release-candidate.yml --ref
+   <your-branch>`, or **Actions → Release candidate → Run workflow** on
+   your branch. It runs this module's full CI on every platform, then
+   publishes `vX.Y.Z-rc.N` as an immutable pre-release.
+5. The workflow comments the candidate and its link on your PR. Copy the
+   link into "Release candidate", newest first.
+6. Testers run `wb track <module> --rc`, and `wb track <module> --latest`
+   to go back. After a change that needs testing again, cut another
+   candidate; each one counts up (`-rc.2`, `-rc.3`).
+7. Once a candidate has been tried, mark the PR ready for review. Merging
+   it releases `vX.Y.Z`, and everyone on `--rc` moves to it by themselves.
+
+A PR that wouldn't release (`docs`, `chore`, `ci`, `test`, `refactor`,
+`build`) opens as a normal PR, with "None: nothing here releases".
 
 ### Bash 3.2 compatibility
 

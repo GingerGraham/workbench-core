@@ -74,6 +74,16 @@ A module following the latest release (the default for `wb add`) gets the highes
 - `v1.0` (two parts), `v1.0.0.0` (four parts) and `v1.0.0-rc1` (a pre-release) don't. They aren't an error; they're skipped.
 - A pre-release tag can still be pinned on purpose: `wb track <name> --tag v1.0.0-rc1`.
 
+### Release candidates
+
+To let people try a change before you release it, tag it `vX.Y.Z-rc.N`, where `X.Y.Z` is the version it will release as and `N` counts up from 1: `v1.3.0-rc.1`, then `v1.3.0-rc.2`. Publish it as a pre-release if you publish GitHub releases.
+
+- Nobody gets a candidate unless they ask: following the latest release skips them.
+- `wb track <name> --rc` follows the newest version, candidates included, and moves to `v1.3.0` once you tag it, because a release is newer than its own candidates.
+- Only that exact shape counts. `v1.3.0-rc1`, `v1.3.0-beta.1` and `v1.3.0-RC.1` are skipped by `--rc` too.
+- Don't give a candidate a version you have already released. `v1.2.0-rc.1` after `v1.2.0` is older than `v1.2.0`, so nobody on `--rc` would get it.
+- Workbench's own modules cut candidates with a workflow, from a pull request's branch. The steps are in [Contributing](https://github.com/GingerGraham/workbench-core/blob/main/CONTRIBUTING.md#release-candidates).
+
 Any tag shaped like three numbers counts, whether you meant it as a release or not. If you tag other things that way, such as dates or build numbers, they'll be picked up as releases. Use a different shape for those.
 
 Workbench doesn't check your tags for you yet. Follow this format.

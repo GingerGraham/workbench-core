@@ -254,12 +254,15 @@ Sets which version a module follows, then updates it.
 
 ```sh
 wb track shell --latest            # the newest release (the default)
+wb track shell --rc                # the newest version, release candidates included
 wb track shell --tag v1.2.0        # one release, and stay there
 wb track shell --commit 3f2a9c1    # one commit, and stay there
 wb track shell --branch my-fix     # a branch, checked for changes often
 ```
 
 While any module follows a branch, background updates check every 5 minutes instead of weekly.
+
+A release candidate is a test version of a change, published before it's released, such as `v1.3.0-rc.2`. A module on `--rc` gets candidates as soon as they're out, and moves to the release (`v1.3.0`) when that comes out. `wb track <name> --latest` goes back to releases only, which can mean an older version than the candidate you were on.
 
 ### `wb dev`
 

@@ -67,6 +67,64 @@ tags v1.3.0 v1.3.0-rc.2 v1.2.0
 resolves latest v1.3.0
 resolves rc v1.3.0
 
+# ── candidate-tag.sh: naming, and refusing a branch behind main (D189) ──
+CANDIDATE_TAG="${REPO_ROOT}/.github/scripts/module-release/candidate-tag.sh"
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "${SCRATCH}"' EXIT
+git init -q "${SCRATCH}"
+git -C "${SCRATCH}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+names() {   # <next> <expected tag, or "refused"> <why>
+    local got rc
+    got="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" "$1" 2>/dev/null)"
+    rc=$?
+    [[ "${rc}" -eq 1 && -z "${got}" ]] && got="refused"
+    if [[ "${got}" == "$2" ]]; then ok "candidate-tag $1: $2 ($3)"; else fail "candidate-tag $1: '${got}' (rc ${rc}), expected $2 ($3)"; fi
+}
+retag() {   # <tag>... — replaces every tag in the scratch repository
+    local t
+    for t in $(git -C "${SCRATCH}" tag -l); do git -C "${SCRATCH}" tag -d "${t}" >/dev/null; done
+    for t in "$@"; do git -C "${SCRATCH}" tag "${t}"; done
+}
+retag
+names 1.0.0 v1.0.0-rc.1 "no tags yet"
+retag v1.2.0
+names 1.3.0 v1.3.0-rc.1 "first candidate"
+retag v1.2.0 v1.3.0-rc.1 v1.3.0-rc.2
+names 1.3.0 v1.3.0-rc.3 "counts on"
+retag v1.2.0 v1.3.0-rc.9 v1.3.0-rc.10
+names 1.3.0 v1.3.0-rc.11 "by number, not text"
+retag v1.2.0 v1.3.0-rc.1 v1.4.0-rc.5
+names 1.3.0 v1.3.0-rc.2 "another version's candidates don't count"
+retag v1.2.0 v1.3.0
+names 1.3.0 refused "already released"
+names 1.2.9 refused "below a release"
+names 1.3.1 v1.3.1-rc.1 "above every release"
+retag v1.2.0 1.4.0
+names 1.3.0 refused "a bare tag counts as a release"
+out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3 2>&1)"; rc=$?
+if [[ "${rc}" -eq 2 ]]; then ok "candidate-tag: a malformed version is a usage error"; else fail "candidate-tag 1.3: rc ${rc}: ${out}"; fi
+retag v1.2.0
+titled() {   # <severity> <title> <expected tag, or "refused"> <why>
+    local got rc
+    got="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 "$1" "$2" 2>/dev/null)"
+    rc=$?
+    [[ "${rc}" -eq 1 && -z "${got}" ]] && got="refused"
+    if [[ "${got}" == "$3" ]]; then ok "candidate-tag title '$2': $3 ($4)"; else fail "candidate-tag title '$2': '${got}' (rc ${rc}), expected $3 ($4)"; fi
+}
+titled minor "feat: add a thing" v1.3.0-rc.1 "title matches the commits"
+titled minor "feat(shell): add a thing" v1.3.0-rc.1 "a scope doesn't change the severity"
+titled minor "fix: add a thing" refused "a fix title would release a patch"
+titled patch "docs: tidy" refused "a docs title wouldn't release at all"
+titled major "feat: drop the old flag" refused "a breaking branch needs ! in the title"
+titled major "feat!: drop the old flag" v1.3.0-rc.1 "! in the title matches"
+out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 minor "fix: x" 2>&1)"
+if [[ "${out}" == *"the title is what releases"* ]]; then ok "candidate-tag: the title refusal says why"; else fail "candidate-tag title refusal: ${out}"; fi
+out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 minor 2>&1)"; rc=$?
+if [[ "${rc}" -eq 2 ]]; then ok "candidate-tag: a severity without a title is a usage error"; else fail "candidate-tag severity only: rc ${rc}: ${out}"; fi
+retag v1.3.0
+out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 2>&1)"
+if [[ "${out}" == *"Merge main into the branch"* ]]; then ok "candidate-tag: the refusal says what to do"; else fail "candidate-tag refusal: ${out}"; fi
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

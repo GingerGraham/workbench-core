@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: module-release-candidate-${{ github.repository }}
@@ -60,6 +61,22 @@ jobs:
           path: _core
           persist-credentials: false
 
+      # The candidate's version comes from the branch's commits, and the
+      # release's from this title, because the pull request is squash-merged
+      # (D189). Read with the job's own read-only token.
+      - name: Find the branch's pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          pulls="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${OWNER}:${BRANCH}")"
+          title="$(jq -r '.[0].title // ""' <<< "${pulls}")"
+          printf '%s' "${title}" > "${RUNNER_TEMP}/pr-title"
+          echo "number=$(jq -r '.[0].number // ""' <<< "${pulls}")" >> "$GITHUB_OUTPUT"
+          [[ -n "${title}" ]] || echo "::notice::No open pull request for this branch, so its title wasn't compared with the commits."
+
       - name: Work out the version
         id: version
         run: |
@@ -68,8 +85,14 @@ jobs:
             echo "::error::Nothing on this branch would cause a release, so there is nothing to make a candidate of."
             exit 1
           fi
-          last="$(git tag --list "v${next}-rc.*" | sed -E 's/^.*-rc\.//' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
-          echo "tag=v${next}-rc.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+          # Refuses a branch that would release as a version already out (D189).
+          title="$(cat "${RUNNER_TEMP}/pr-title")"
+          if [[ -n "${title}" ]]; then
+            tag="$(_core/.github/scripts/module-release/candidate-tag.sh "${next}" "${severity}" "${title}")" || exit 1
+          else
+            tag="$(_core/.github/scripts/module-release/candidate-tag.sh "${next}")" || exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Minted only now, after every core script has finished (D119).
@@ -80,6 +103,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-pull-requests: write
 
       # Through the API, not git or gh in the workspace: core's scripts ran
       # there (D119). Creating the release also creates its tag.
@@ -89,10 +113,11 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           SHA: ${{ steps.version.outputs.sha }}
           MODULE: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
-            const { TAG, SHA, MODULE } = process.env;
+            const { TAG, SHA, MODULE, PR_NUMBER } = process.env;
             const name = MODULE.replace(/^workbench-/, '');
             const { data: release } = await github.rest.repos.createRelease({
               owner: context.repo.owner,
@@ -108,3 +133,19 @@ jobs:
               core.warning(`${TAG} was not reported as immutable when it was created. Hosts wait until it is.`);
             }
             core.notice(`Published ${release.html_url}`);
+            const lines = [
+              `Release candidate [${TAG}](${release.html_url}) is out.`,
+              '',
+              `Try it: \`wb track ${name} --rc\``,
+              `Go back: \`wb track ${name} --latest\``,
+            ].join('\n');
+            await core.summary.addRaw(lines).write();
+            // The pull request is where testers and the reviewer look (D189).
+            if (PR_NUMBER) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: Number(PR_NUMBER),
+                body: lines,
+              });
+            }
