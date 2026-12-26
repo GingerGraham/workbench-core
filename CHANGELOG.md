@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.48.2] - 2026-12-26
+
 ### Fixed
 
 - **A module file that reads stdin while loading no longer stops the module's
