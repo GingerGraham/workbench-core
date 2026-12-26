@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.48.1] - 2026-12-26
+
 ### Fixed
 
 - **A refused release candidate fails in seconds**, not after a full CI run.
