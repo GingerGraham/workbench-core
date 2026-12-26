@@ -188,6 +188,11 @@ can name Core API functions and variables, manifest fields, and the
 scripts and workflows module authors use, and it links to `contracts/`
 (by absolute URL) as the full reference. The other rules still apply.
 
+The issue forms in `.github/ISSUE_TEMPLATE/` are read by the same people
+as the guide, so the same rules apply to them, with every link an
+absolute URL. `module_proposal.yml` is for module authors and has the
+same exception as `module-authoring.md`.
+
 Why something was built the way it was belongs in `docs/architecture.md`
 and `docs/decisions-log.md`. The guide says what happens, not why.
 

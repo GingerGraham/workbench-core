@@ -1,31 +1,78 @@
 name: Bug report
-description: Report unexpected behaviour in workbench-core
+description: Something in workbench doesn't work the way you expected
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. `docs/guide/troubleshooting.md`
-        covers the common prereq/loader/sync/SSH issues — worth a quick
-        check before filing.
-  - type: input
-    id: version
+        Thanks for reporting this.
+
+        The [troubleshooting guide](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/troubleshooting.md) covers common problems installing, updating and loading workbench. It's worth a quick look first.
+
+        If the problem is with one module's commands, such as `git-add-project` or `stack-up`, report it on that module's repository instead. The [modules and bundles list](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/modules-and-bundles.md) links to each one.
+  - type: dropdown
+    id: area
     attributes:
-      label: workbench-core version
-      description: Output of `wb version`
-      placeholder: "v1.1.1"
+      label: Which part of workbench?
+      description: Pick the closest. "Something else" is fine.
+      options:
+        - Installing workbench (bootstrap, wb install, wb apply)
+        - Updating (wb update, wb track, wb revert, wb scheduler)
+        - Modules and bundles (wb add, wb remove, wb module)
+        - Installing tools (wb tools)
+        - Your config files and settings (wb files, wb settings)
+        - Shell start, functions and completion
+        - Background services (wb services)
+        - Removing workbench (wb uninstall)
+        - Writing a module
+        - Documentation
+        - This repository's CI and releases
+        - Something else
+    validations:
+      required: false
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, in order. Leave this empty if it happened by itself, for example when a shell started or during a background update.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: |
+        Paste what the command printed. For more detail, run `export WORKBENCH_DEBUG=true`, run the command again, then `unset WORKBENCH_DEBUG`.
+
+        Remove anything private before you paste: names, email addresses, hostnames, key IDs and tokens.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: wb-status
+    attributes:
+      label: Output of wb status
+      description: This shows your workbench-core version and the version of every module you have. If `wb` doesn't run, say so, and how far the install got.
+      render: shell
     validations:
       required: true
   - type: dropdown
     id: os-family
     attributes:
       label: Operating system
-      description: The OS you ran it on. For WSL2 or a container, pick the distro running inside it.
+      description: For WSL2 or a container, pick the distribution running inside it.
       options:
         - Fedora / RHEL family (Fedora, RHEL, CentOS Stream, Rocky, Alma)
         - Debian / Ubuntu family (Debian, Ubuntu, Linux Mint, Pop!_OS)
-        - Arch family (Arch, Manjaro, EndeavourOS, CachyOS)
+        - Arch family (Arch, Omarchy, Manjaro, EndeavourOS, CachyOS, Garuda)
         - SUSE family (openSUSE Tumbleweed or Leap, SLE)
         - Other Linux
         - macOS
@@ -35,15 +82,14 @@ body:
     id: distro-version
     attributes:
       label: Distribution and version
-      description: Exact distro and release, e.g. from `/etc/os-release` (`PRETTY_NAME`) or `sw_vers` on macOS.
+      description: "`PRETTY_NAME` from `/etc/os-release`, or the output of `sw_vers` on macOS."
       placeholder: "Fedora Linux 43 (Workstation Edition)"
     validations:
       required: false
   - type: dropdown
     id: environment
     attributes:
-      label: Environment
-      description: Where it was running.
+      label: Where was it running?
       options:
         - Directly on the OS (physical machine or VM)
         - Container
@@ -51,29 +97,14 @@ body:
       default: 0
     validations:
       required: true
-  - type: textarea
-    id: what-happened
+  - type: dropdown
+    id: shell
     attributes:
-      label: What happened?
-      description: What you expected to happen too, if it's not obvious.
+      label: Shell
+      description: The shell you ran the command in.
+      options:
+        - bash
+        - zsh
+        - Not run from a shell (a background update, a script or an IDE)
     validations:
       required: true
-  - type: textarea
-    id: repro
-    attributes:
-      label: Steps to reproduce
-    validations:
-      required: false
-  - type: textarea
-    id: logs
-    attributes:
-      label: Relevant output
-      description: Re-run with `WORKBENCH_DEBUG=true` if you can, and paste the relevant portion. This renders as a code block automatically.
-      render: shell
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Checklist
-      options:
-        - label: I checked docs/guide/troubleshooting.md first
-          required: true

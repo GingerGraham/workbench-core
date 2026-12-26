@@ -1,46 +1,51 @@
 name: Feature request
-description: Propose new behaviour or a change to existing behaviour
+description: Suggest something workbench should do, or do differently
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Say what you're trying to do. A rough idea is fine. You don't need a design.
+
+        For a change to one module's commands, open the request on that module's repository. The [modules and bundles list](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/modules-and-bundles.md) links to each one. To suggest a new module, use the module proposal form instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of workbench?
+      description: Pick the closest. "Something else" is fine.
+      options:
+        - Installing workbench (bootstrap, wb install, wb apply)
+        - Updating (wb update, wb track, wb revert, wb scheduler)
+        - Modules and bundles (wb add, wb remove, wb module)
+        - Installing tools (wb tools)
+        - Your config files and settings (wb files, wb settings)
+        - Shell start, functions and completion
+        - Background services (wb services)
+        - Removing workbench (wb uninstall)
+        - Writing a module
+        - Documentation
+        - This repository's CI and releases
+        - Something else
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: Problem / motivation
-      description: What can't you do today, or what's awkward?
+      label: What are you trying to do?
+      description: What can't you do today, or what's awkward about how it works now?
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
+      label: What would you like to happen?
+      description: Describe it from your side, for example the command you'd run and what you'd see. Leave this empty if you're not sure.
     validations:
-      required: true
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area
-      options:
-        - Core API (bin/wb, lib/core)
-        - Manifest / sync engine
-        - CLI (wb subcommands)
-        - Module authoring / contracts
-        - Docs
-        - CI / release automation
-        - Other
-    validations:
-      required: true
+      required: false
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
-      description: Optional.
+      label: Anything you've tried or considered instead?
     validations:
       required: false
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Checklist
-      options:
-        - label: I checked docs/decisions-log.md — this isn't already a settled (or deliberately rejected) decision
-          required: true

@@ -1,42 +1,64 @@
 name: Module proposal
-description: Propose a new workbench-* module (Wave C extraction or a new tracked tool)
+description: Suggest a new module, or a tool of yours for workbench to track
 title: "[Module]: "
 labels: ["module-proposal"]
 body:
   - type: markdown
     attributes:
       value: |
-        For a new `workbench-*` module (git, gpg, ssh, shell, or a new
-        tracked tool) — see `docs/guide/module-authoring.md` for the manifest
-        contract this needs to satisfy.
+        Use this to suggest a new `workbench-*` module, or a tool of your own that workbench could add and keep up to date. The [module authoring guide](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/module-authoring.md) explains what a module needs.
+
+        If what you want fits inside a module that already exists, open a feature request on that module's repository instead. The [modules and bundles list](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/modules-and-bundles.md) shows what each one covers.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you proposing?
+      options:
+        - A new workbench module
+        - A tool that works on its own, for workbench to track and update
+    validations:
+      required: true
   - type: input
     id: name
     attributes:
-      label: Module name
-      placeholder: "workbench-git"
+      label: Name
+      description: The repository name.
+      placeholder: "workbench-example"
     validations:
       required: true
-  - type: dropdown
-    id: visibility
+  - type: textarea
+    id: purpose
     attributes:
-      label: Visibility / tracking
-      options:
-        - Public (tarball fetch)
-        - Private (SSH deploy key, shallow-clone-and-discard)
+      label: What is it for?
+      description: What would someone use it for? If an existing module covers something close, say why this should be separate.
     validations:
       required: true
+  - type: textarea
+    id: provides
+    attributes:
+      label: What would it provide?
+      description: Commands, aliases, tools to install with `wb tools install`, config files it would manage, background services. A list is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: existing-config
+    attributes:
+      label: Would it change files people already have?
+      description: For example `~/.vimrc` or `~/.ssh/config`. Say whether it adds to them or replaces them, and what it does for someone who has no file yet.
+    validations:
+      required: false
   - type: textarea
     id: manifest-sketch
     attributes:
       label: Manifest sketch
-      description: Rough .dotfiles-sync.yml shape — register.shell entries, tiers, hooks, whatever's relevant.
+      description: Optional. A rough `workbench.yml`, if you have one in mind.
       render: yaml
     validations:
       required: false
   - type: textarea
     id: core-api-needs
     attributes:
-      label: Core API surface this depends on
-      description: Which contracts/core-api.md functions/variables, and roughly what CORE_API_VERSION floor.
+      label: What it needs from workbench-core
+      description: Optional. Core API functions it would use, or something core doesn't offer yet.
     validations:
       required: false

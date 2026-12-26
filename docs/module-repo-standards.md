@@ -620,13 +620,14 @@ Three differences from core's own versions, not oversights:
 
 This section is the single source of truth for the seven templates
 below — when their content needs to change, edit it here first, then
-re-propagate to all eleven module repos, not the other way round.
-`<module>` is literal placeholder text a module author replaces with
-the repo's own short name (`git`, `gpg`, `ssh`, `shell`, `cloud`, `iac`,
-`containers`, `security`, `ai`, `devtools`, `desktop`). Two of the
-templates below (`bug_report.yml`, `SECURITY.md`'s "Automated PR
-checks" section) are close cousins of core's own equivalents rather
-than identical — see each template's surrounding note.
+re-propagate to every module repo and `workbench-template`, not the
+other way round. `<module>` is literal placeholder text a module author
+replaces with the repo's own short name (`ai`, `cloud`, `containers`,
+`desktop`, `devtools`, `distro`, `git`, `gpg`, `iac`, `security`,
+`shell`, `ssh`). Two of the templates below (`bug_report.yml`,
+`SECURITY.md`'s "Automated PR checks" section) are close cousins of
+core's own equivalents rather than identical — see each template's
+surrounding note.
 
 Two path lists below (the PR template's `shellcheck` line and
 `CONTRIBUTING.md`'s Bash-3.2 note) assume a module repo has `shell/`,
@@ -644,15 +645,21 @@ all, so a contributor pasting the glob form into their own shell can
 silently shellcheck fewer files than CI does, or nothing at all — a
 correctness gap `find` doesn't have (caught by automated review during
 the ten-repo batch rollout). Drop `hooks` from the `find` invocation
-for a repo with no `hooks/` directory, same as the `feature_request.yml`
-option above.
-`.github/ISSUE_TEMPLATE/feature_request.yml`'s "Area" dropdown has the
-same assumption baked into its "Hooks (hooks.post_deploy)" option:
-drop that option for a
-repo with no `hooks/` directory and no `hooks:` declared in its
-manifest (caught by automated review during the ten-repo batch
-rollout — nine of the eleven module repos turned out not to have
-`hooks/` at all, only `workbench-git` and `workbench-ssh` do).
+for a repo with no `hooks/` directory.
+
+The issue forms are read by people using the module, so they follow
+the user-documentation rules in the module `CONTRIBUTING.md`
+"Documentation" section: plain words, no function, manifest or Core API
+names, and absolute links.
+
+The "Which part of the module?" list in `bug_report.yml` and
+`feature_request.yml` is the one part of the forms each module writes
+for itself. Build it from the README's guide table, in the same order:
+usually one option per guide page, leaving out Reference and
+Upgrading. Add "Aliases" if the module defines any. End with
+"Documentation", "This repository's CI and releases" and "Something
+else". Keep the two forms' lists identical, and update them in the same
+PR that adds or removes a guide page.
 
 ### `.github/PULL_REQUEST_TEMPLATE.md`
 
@@ -711,46 +718,81 @@ rollout — nine of the eleven module repos turned out not to have
 
 ### `.github/ISSUE_TEMPLATE/bug_report.yml`
 
-Adapted from core's own version: reports both this module's version
-and (optionally) core's, since a module bug can stem from either side
-of the sync boundary.
+Adapted from core's own version. It asks for `wb status`, which shows
+this module's version and core's in one paste, since a module bug can
+come from either side.
 
 ````yaml
 name: Bug report
-description: Report unexpected behaviour in workbench-<module>
+description: Something in workbench-<module> doesn't work the way you expected
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. If this looks like an
-        install/sync issue rather than something specific to this module,
-        workbench-core's [troubleshooting guide](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/troubleshooting.md)
-        is worth a quick check first.
-  - type: input
-    id: module-version
+        Thanks for reporting this.
+
+        If the problem is with installing, updating or loading workbench itself, rather than with this module's commands, check workbench-core's [troubleshooting guide](https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/troubleshooting.md) first. If that doesn't help, [report it on workbench-core](https://github.com/GingerGraham/workbench-core/issues/new/choose) instead.
+  - type: dropdown
+    id: area
     attributes:
-      label: workbench-<module> version
-      description: Output of `wb module info <module>`
-    validations:
-      required: true
-  - type: input
-    id: core-version
-    attributes:
-      label: workbench-core version
-      description: Output of `wb version`
+      label: Which part of the module?
+      description: Pick the closest. "Something else" is fine.
+      # Replace these with this module's own parts, in the README's guide order:
+      # usually one per guide page (not Reference or Upgrading), then Aliases if
+      # the module defines any, then the last three below. Plain words, no
+      # function or manifest names. Keep both forms' lists identical.
+      options:
+        - Commands and aliases
+        - Installers (wb tools install)
+        - Documentation
+        - This repository's CI and releases
+        - Something else
     validations:
       required: false
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, in order. Leave this empty if it happened by itself, for example when a shell started.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: |
+        Paste what the command printed. For more detail, run `export WORKBENCH_DEBUG=true`, run the command again, then `unset WORKBENCH_DEBUG`.
+
+        Remove anything private before you paste: names, email addresses, hostnames, key IDs and tokens.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: wb-status
+    attributes:
+      label: Output of wb status
+      description: This shows your workbench-core version and the version of every module you have. If `wb` doesn't run, say so, and how far the install got.
+      render: shell
+    validations:
+      required: true
   - type: dropdown
     id: os-family
     attributes:
       label: Operating system
-      description: The OS you ran it on. For WSL2 or a container, pick the distro running inside it.
+      description: For WSL2 or a container, pick the distribution running inside it.
       options:
         - Fedora / RHEL family (Fedora, RHEL, CentOS Stream, Rocky, Alma)
         - Debian / Ubuntu family (Debian, Ubuntu, Linux Mint, Pop!_OS)
-        - Arch family (Arch, Manjaro, EndeavourOS, CachyOS)
+        - Arch family (Arch, Omarchy, Manjaro, EndeavourOS, CachyOS, Garuda)
         - SUSE family (openSUSE Tumbleweed or Leap, SLE)
         - Other Linux
         - macOS
@@ -760,15 +802,14 @@ body:
     id: distro-version
     attributes:
       label: Distribution and version
-      description: Exact distro and release, e.g. from `/etc/os-release` (`PRETTY_NAME`) or `sw_vers` on macOS.
+      description: "`PRETTY_NAME` from `/etc/os-release`, or the output of `sw_vers` on macOS."
       placeholder: "Fedora Linux 43 (Workstation Edition)"
     validations:
       required: false
   - type: dropdown
     id: environment
     attributes:
-      label: Environment
-      description: Where it was running.
+      label: Where was it running?
       options:
         - Directly on the OS (physical machine or VM)
         - Container
@@ -776,83 +817,68 @@ body:
       default: 0
     validations:
       required: true
-  - type: textarea
-    id: what-happened
+  - type: dropdown
+    id: shell
     attributes:
-      label: What happened?
-      description: What you expected to happen too, if it's not obvious.
+      label: Shell
+      description: The shell you ran the command in.
+      options:
+        - bash
+        - zsh
+        - Not run from a shell (a background update, a script or an IDE)
     validations:
       required: true
-  - type: textarea
-    id: repro
-    attributes:
-      label: Steps to reproduce
-    validations:
-      required: false
-  - type: textarea
-    id: logs
-    attributes:
-      label: Relevant output
-      description: Re-run with `WORKBENCH_DEBUG=true` if you can, and paste the relevant portion. This renders as a code block automatically.
-      render: shell
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Checklist
-      options:
-        - label: I checked workbench-core's troubleshooting guide first, if this looked like an install/sync issue
-          required: false
 ````
 
 ### `.github/ISSUE_TEMPLATE/feature_request.yml`
 
 ````yaml
 name: Feature request
-description: Propose new behaviour or a change to existing behaviour
+description: Suggest something workbench-<module> should do, or do differently
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Say what you're trying to do. A rough idea is fine. You don't need a design.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the module?
+      description: Pick the closest. "Something else" is fine.
+      # Replace these with this module's own parts, in the README's guide order:
+      # usually one per guide page (not Reference or Upgrading), then Aliases if
+      # the module defines any, then the last three below. Plain words, no
+      # function or manifest names. Keep both forms' lists identical.
+      options:
+        - Commands and aliases
+        - Installers (wb tools install)
+        - Documentation
+        - This repository's CI and releases
+        - Something else
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: Problem / motivation
-      description: What can't you do today, or what's awkward?
+      label: What are you trying to do?
+      description: What can't you do today, or what's awkward about how it works now?
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
+      label: What would you like to happen?
+      description: Describe it from your side, for example the command you'd run and what you'd see. Leave this empty if you're not sure.
     validations:
-      required: true
-  - type: dropdown
-    id: area
-    attributes:
-      label: Area
-      options:
-        - Aliases / shell functions
-        - Installer (install-<tool> functions)
-        - Hooks (hooks.post_deploy)
-        - Manifest (register/deploy entries)
-        - Docs (README)
-        - CI / release automation
-        - Other
-    validations:
-      required: true
+      required: false
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
-      description: Optional.
+      label: Anything you've tried or considered instead?
     validations:
       required: false
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Checklist
-      options:
-        - label: I checked workbench-core's decisions log — this isn't already a settled (or deliberately rejected) decision
-          required: true
 ````
 
 ### `.github/ISSUE_TEMPLATE/config.yml`
@@ -860,12 +886,15 @@ body:
 ````yaml
 blank_issues_enabled: false
 contact_links:
-  - name: Troubleshooting guide
+  - name: workbench-<module> documentation
+    url: https://github.com/GingerGraham/workbench-<module>#readme
+    about: What this module does and how to use it. In your shell, wb module docs <module> shows the same pages.
+  - name: Troubleshooting workbench
     url: https://github.com/GingerGraham/workbench-core/blob/main/docs/guide/troubleshooting.md
-    about: Check here before opening an issue — covers prereq, loader, sync, and SSH problems common to every module.
-  - name: Architecture & decisions log
-    url: https://github.com/GingerGraham/workbench-core/blob/main/docs/decisions-log.md
-    about: Check the decisions log before proposing anything that touches repo structure, the manifest schema, or the sync engine — it may already be a settled decision.
+    about: Fixes for common problems installing, updating and loading workbench, whichever modules you have.
+  - name: Report a problem with workbench itself
+    url: https://github.com/GingerGraham/workbench-core/issues/new/choose
+    about: For problems that aren't specific to this module, such as wb commands, updates or shell start.
 ````
 
 **Do not add `module_proposal.yml`** — proposing a brand-new
