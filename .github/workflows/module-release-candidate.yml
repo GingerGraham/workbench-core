@@ -3,7 +3,9 @@ name: Module Release Candidate
 # Reusable workflow (D188) called by each module repo's
 # release-candidate.yml, by hand, from a pull request's branch. Tags the
 # branch's head vX.Y.Z-rc.N and publishes an immutable pre-release. X.Y.Z is
-# what the branch would release as; N counts up from 1.
+# what the branch would release as; N counts up from 1. Callers run it twice:
+# first with check_only, before CI, so a refusal comes in seconds; then to
+# publish, which runs the same checks again (D190).
 on:
   workflow_call:
     inputs:
@@ -12,22 +14,30 @@ on:
         required: false
         type: string
         default: ""
+      check_only:
+        description: "Run the checks that can refuse a candidate (nothing to release, behind main, title against commits) and stop, publishing nothing. Callers run this first, before CI, so a refusal comes in seconds (D190)."
+        required: false
+        type: boolean
+        default: false
     secrets:
       RELEASE_APP_PRIVATE_KEY:
-        description: "Private key for the release GitHub App (RELEASE_APP_ID var + this secret, D28)."
-        required: true
+        description: "Private key for the release GitHub App (RELEASE_APP_ID var + this secret, D28). Needed to publish; not passed with check_only."
+        required: false
 
 permissions:
   contents: read
   pull-requests: read
 
+# Publishing is one at a time per repository, so two runs can't take the
+# same -rc.N. A check publishes nothing, so each gets a group of its own and
+# never waits behind, or cancels, a publish.
 concurrency:
-  group: module-release-candidate-${{ github.repository }}
+  group: module-release-candidate-${{ github.repository }}-${{ inputs.check_only && format('check-{0}', github.run_id) || 'publish' }}
   cancel-in-progress: false
 
 jobs:
   candidate:
-    name: publish release candidate
+    name: ${{ inputs.check_only && 'check release candidate' || 'publish release candidate' }}
     runs-on: ubuntu-latest
     steps:
       - name: Refuse main
@@ -95,8 +105,15 @@ jobs:
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Checks passed
+        if: inputs.check_only
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: echo "::notice::Checks passed. If CI passes too, this branch's candidate will be ${TAG}, unless another is published first."
+
       # Minted only now, after every core script has finished (D119).
       - name: Mint release App token
+        if: ${{ !inputs.check_only }}
         id: app-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -108,6 +125,7 @@ jobs:
       # Through the API, not git or gh in the workspace: core's scripts ran
       # there (D119). Creating the release also creates its tag.
       - name: Publish the pre-release
+        if: ${{ !inputs.check_only }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TAG: ${{ steps.version.outputs.tag }}

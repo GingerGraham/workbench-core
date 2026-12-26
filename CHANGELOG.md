@@ -4,6 +4,17 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A refused release candidate fails in seconds**, not after a full CI run.
+  The checks that can refuse one now run first, and again just before
+  publishing. Module repositories get this by adding a `check` job to their
+  `release-candidate.yml` (see `docs/module-repo-standards.md`); one without
+  it still works as before.
+- **A refusal over the pull request's title says what to change it to**,
+  for example "give it the type fix or perf", and says "wouldn't release at
+  all" for a title such as `docs:` instead of "makes a none one".
+
 ## [2.48.0] - 2026-12-23
 
 ### Added

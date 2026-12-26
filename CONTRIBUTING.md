@@ -218,8 +218,9 @@ candidate from your branch when you open the PR:
    candidate" in the description.
 4. Start the candidate: `gh workflow run release-candidate.yml --ref
    <your-branch>`, or **Actions → Release candidate → Run workflow** on
-   your branch. It runs the full CI on every platform, then publishes
-   `vX.Y.Z-rc.N` as an immutable pre-release.
+   your branch. It checks first that the branch can have a candidate,
+   which takes seconds, then runs the full CI on every platform, then
+   publishes `vX.Y.Z-rc.N` as an immutable pre-release.
 5. The workflow comments the candidate and its link on your PR. Copy the
    link into "Release candidate", newest first.
 6. Testers run `wb track core --rc` (or `wb track <module> --rc` in a

@@ -43,12 +43,17 @@ repos have no per-file script version to bump individually.
 
 A sixth thin caller, `.github/workflows/release-candidate.yml`, lets someone
 cut a release candidate from a pull request's branch (D188). It is a
-`workflow_dispatch` workflow that runs the module's full CI and then calls
-`module-release-candidate.yml`; `platforms` is left out on purpose, so a
-candidate runs every platform. Both `uses:` lines pin the same
+`workflow_dispatch` workflow that runs three jobs in order. `check` calls
+`module-release-candidate.yml` with `check_only: true`, which runs the
+checks that can refuse a candidate and publishes nothing, so a refusal
+comes in seconds rather than after a CI run. `ci` runs the module's full
+CI; `platforms` is left out on purpose, so a candidate runs every
+platform. `candidate` calls `module-release-candidate.yml` again to
+publish, running the same checks first. Every `uses:` line pins the same
 `workbench-core` tag, one from a release that carries the reusable
-workflow. The `candidate` job reads the branch's open pull request, to
-compare its title with the commits, so it needs `pull-requests: read`.
+workflow. `check` and `candidate` read the branch's open pull request, to
+compare its title with the commits, so they need `pull-requests: read`.
+Only `candidate` gets the release App's key.
 Add the file to `workbench-template` as well, so new modules start with it.
 Canonical content, with `<module>` and the core tag filled in:
 
@@ -64,8 +69,17 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: GingerGraham/workbench-core/.github/workflows/module-release-candidate.yml@<core tag>
+    with:
+      check_only: true
+
   ci:
     name: ci
+    needs: check
     permissions:
       contents: read
     uses: GingerGraham/workbench-core/.github/workflows/module-ci.yml@<core tag>

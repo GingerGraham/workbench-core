@@ -117,13 +117,40 @@ titled minor "fix: add a thing" refused "a fix title would release a patch"
 titled patch "docs: tidy" refused "a docs title wouldn't release at all"
 titled major "feat: drop the old flag" refused "a breaking branch needs ! in the title"
 titled major "feat!: drop the old flag" v1.3.0-rc.1 "! in the title matches"
-out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 minor "fix: x" 2>&1)"
-if [[ "${out}" == *"the title is what releases"* ]]; then ok "candidate-tag: the title refusal says why"; else fail "candidate-tag title refusal: ${out}"; fi
+says() {   # <severity> <title> <expected text> <why>
+    local out
+    out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 "$1" "$2" 2>&1)"
+    if [[ "${out}" == *"the title is what releases"* && "${out}" == *"$3"* ]]; then
+        ok "candidate-tag title refusal: $4"
+    else
+        fail "candidate-tag title refusal ($4): ${out}"
+    fi
+}
+says minor "fix: x" "makes a patch release" "names what the title would release"
+says minor "fix: x" "give it the type feat," "names the type that matches"
+says patch "docs: tidy" "wouldn't release at all" "a title that wouldn't release says so"
+says patch "docs: tidy" "give it the type fix or perf," "names the types for a patch"
+says major "feat: drop the old flag" "add ! after its type" "a breaking branch asks for !"
+out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 patch "docs: tidy" 2>&1)"
+if [[ "${out}" != *"a none"* ]]; then ok "candidate-tag title refusal: never 'a none release'"; else fail "candidate-tag title refusal says 'none': ${out}"; fi
 out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 minor 2>&1)"; rc=$?
 if [[ "${rc}" -eq 2 ]]; then ok "candidate-tag: a severity without a title is a usage error"; else fail "candidate-tag severity only: rc ${rc}: ${out}"; fi
 retag v1.3.0
 out="$(builtin cd "${SCRATCH}" && bash "${CANDIDATE_TAG}" 1.3.0 2>&1)"
 if [[ "${out}" == *"Merge main into the branch"* ]]; then ok "candidate-tag: the refusal says what to do"; else fail "candidate-tag refusal: ${out}"; fi
+
+# Core's candidate must count what release.yml counts: a change to
+# module-*.yml releases core although no registered file changed (D80).
+CORE_CANDIDATE="${REPO_ROOT}/.github/workflows/release-candidate.yml"
+computes="$(grep -c 'compute-bumps.sh | tail' "${CORE_CANDIDATE}")"
+# shellcheck disable=SC2016  # the literal ${floor} in the workflow
+floored="$(grep -c 'WB_RELEASE_FORCE_SEVERITY="${floor}" .github/scripts/release/compute-bumps.sh' "${CORE_CANDIDATE}")"
+detects="$(grep -c 'floor=.*detect-module-ci-changes.sh' "${CORE_CANDIDATE}")"
+if [[ "${computes}" -eq 2 && "${floored}" -eq 2 && "${detects}" -eq 2 ]]; then
+    ok "core candidate: both jobs apply release.yml's module CI floor"
+else
+    fail "core candidate floor: ${computes} computes, ${floored} floored, ${detects} detects (want 2 of each)"
+fi
 
 echo
 if [[ "${FAILED}" -eq 0 ]]; then

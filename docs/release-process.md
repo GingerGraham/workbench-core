@@ -211,6 +211,12 @@ release when it lands.
 - **Where the link goes.** The workflow comments the candidate, its release
   link and the `wb track` commands on the branch's open PR, and writes the
   same lines to the run's summary.
+- **Checks first** (D190). The checks above run in a quick job before
+  CI, so a refused run fails in seconds, not after the length of a CI run.
+  They run again just before publishing, because another candidate can
+  be published while CI runs. Module callers get this from a `check` job
+  that calls `module-release-candidate.yml` with `check_only: true`; a
+  caller without one still works, and is refused only after CI.
 - **What is published.** The branch's head, tagged and released as an
   immutable GitHub **pre-release**, after the module's full CI (every
   platform) passes. No version file is bumped in the tree.
@@ -232,8 +238,8 @@ release when it lands.
 
 Core cuts its own candidates with `.github/workflows/release-candidate.yml`,
 which does what `module-release-candidate.yml` does, as a workflow of its own
-rather than a reusable one. It runs `ci.yml` with no `platforms`, so every
-platform runs; works out the version with core's `compute-bumps.sh`; goes
+rather than a reusable one. Its `check` job runs the refusals before CI; it
+runs `ci.yml` with no `platforms`, so every platform runs; works out the version with core's `compute-bumps.sh`, with the same patch floor for module CI changes that `release.yml` applies (D80); goes
 through the same `candidate-tag.sh` refusals; and runs the branch's own
 scripts, which is what is being tested. `wb track core --rc` follows its
 candidates. Publishing one is a `release: published` event, so `ecosystem.yml`
