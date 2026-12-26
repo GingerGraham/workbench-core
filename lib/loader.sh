@@ -476,8 +476,10 @@ _wb_loader_source_tier() {
             base="$(basename "${filepath}")"
             base="${base%.sh}"
             _wb_loader_should_source_by_name "${tier}" "${base}" || continue
+            # stdin is this loop's list. A file that read it would swallow the
+            # remaining entries, and the module's later files would not load.
             # shellcheck disable=SC1090
-            source "${filepath}"
+            source "${filepath}" </dev/null
         done < <(sort -t'|' -k1,1 "${reglist}")
     done < <(workbench_list_loadable_modules)
 }

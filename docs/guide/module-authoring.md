@@ -484,6 +484,10 @@ An installer and its `installed-<name>` function see the user's `WORKBENCH_` set
 
 Shell files must also run in bash 3.2, which macOS ships: no associative arrays, no `${var,,}` or `${var^^}`, and no `mapfile`.
 
+### stdin while a file loads
+
+While a `register.shell` file loads, its stdin is `/dev/null`. `[[ -t 0 ]]` and `tty` can't detect a terminal at load time. They work inside a function the user calls. A prompt reads from `/dev/tty`.
+
 ### Never run a tool that may be missing
 
 Check that a tool exists with `command -v <tool> &>/dev/null` before you run it. This applies to:

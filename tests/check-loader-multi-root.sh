@@ -206,6 +206,28 @@ else
     ok "loader.sh contains no hardcoded 'core' module path/name — module zero goes through the generic path"
 fi
 
+# 8. A file that reads stdin while loading gets nothing, and the module's later
+#    files still load. The loader's list is on stdin around each source.
+STDIN_MODULES="${WORK}/stdin-modules"
+mkdir -p "${STDIN_MODULES}/stdin-reader"
+echo 'cat >/dev/null' > "${WORK}/a-reads-stdin.sh"
+echo 'WB_TEST_B_LOADED=true' > "${WORK}/b-after.sh"
+echo 'REGISTERED=true' > "${STDIN_MODULES}/stdin-reader/sync.conf"
+printf '%s|tools\n' "${WORK}/a-reads-stdin.sh" "${WORK}/b-after.sh" \
+    > "${STDIN_MODULES}/stdin-reader/register.list"
+for loader_shell in bash zsh; do
+    command -v "${loader_shell}" >/dev/null 2>&1 || { echo "SKIP: ${loader_shell} not installed"; continue; }
+    # shellcheck disable=SC2016  # the inner script is single-quoted on purpose
+    loaded="$(env -i HOME="${WORK}/stdin-home-${loader_shell}" WORKBENCH_MODULES_DIR="${STDIN_MODULES}" \
+        WORKBENCH_USER_EXT_ENABLED=false PATH="${PATH}" \
+        "${loader_shell}" -c 'source "$1" >/dev/null 2>&1; echo "B=${WB_TEST_B_LOADED:-false}"' _ "${REPO_ROOT}/lib/loader.sh" </dev/null)"
+    if [[ "${loaded}" == *"B=true"* ]]; then
+        ok "${loader_shell}: a module file that reads stdin doesn't stop the next file loading"
+    else
+        fail "${loader_shell}: the file after one that reads stdin did not load (${loaded})"
+    fi
+done
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
