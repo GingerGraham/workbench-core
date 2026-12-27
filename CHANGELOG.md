@@ -4,6 +4,19 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A module can leave its git ignore or attributes list out when you have
+  your own**, by naming `~/.config/git/ignore` or `~/.config/git/attributes`
+  in `yield_to`. Core API 1.19.
+
+### Fixed
+
+- **git defaults no longer override settings in `~/.config/git/config`.**
+  When that file holds settings of yours, the defaults block goes at its top
+  instead of in `~/.gitconfig`. An installed block moves across the next time
+  its module updates.
+
 ## [2.48.2] - 2026-12-26
 
 ### Fixed

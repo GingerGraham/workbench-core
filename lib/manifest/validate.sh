@@ -264,6 +264,18 @@ _is_safe_dest() {
     return 0
 }
 
+# Byte-identical to lib/manifest/parse.sh's copy.
+_WB_YIELD_ALLOWED_REL=".config/git/ignore .config/git/attributes"
+
+_is_safe_yield() {
+    local entry
+    for entry in ${_WB_YIELD_ALLOWED_REL}; do
+        # shellcheck disable=SC2088
+        [[ "$1" == "~/${entry}" ]] && return 0
+    done
+    _is_safe_dest "$1"
+}
+
 # ── version ──────────────────────────────────────────────────────────────────
 
 _version=$(yq eval '.version' "${MANIFEST}")
@@ -382,7 +394,7 @@ if [[ "${_deploy_count}" -gt 0 ]]; then
                         err "${_label}: yield_to[${_y}] must be a string — found ${_yield_item_type}."
                     elif [[ "${_yield_item}" == *'|'* || "${_yield_item}" == *,* ]]; then
                         err "${_label}: yield_to[${_y}] '${_yield_item}' must not contain '|' or ','."
-                    elif ! _is_safe_dest "${_yield_item}"; then
+                    elif ! _is_safe_yield "${_yield_item}"; then
                         # Full dest validation: 'wb files use' can move what's
                         # at these paths aside, so they must be exactly as
                         # trustworthy as a dest.

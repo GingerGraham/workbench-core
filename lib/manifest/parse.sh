@@ -791,7 +791,24 @@ _wb_dest_is_safe() {
     return 0
 }
 
-# _wb_dest_physical_is_safe <absolute-target> <module-name>
+# Paths a yield_to may name although they are under the denylist: git's own
+# default ignore and attributes files. They hold patterns, not commands. Core
+# only looks at them, or moves them aside when the user runs 'wb files use'.
+# They are never a dest. Duplicated in validate.sh, like the denylist.
+_WB_YIELD_ALLOWED_REL=".config/git/ignore .config/git/attributes"
+
+# _wb_yield_is_safe <path> <module-name> — _wb_dest_is_safe, plus the above.
+_wb_yield_is_safe() {
+    local entry
+    for entry in ${_WB_YIELD_ALLOWED_REL}; do
+        # shellcheck disable=SC2088
+        [[ "$1" == "~/${entry}" ]] && return 0
+    done
+    _wb_dest_is_safe "$1" "$2"
+}
+
+# _wb_dest_physical_is_safe <absolute-target> <module-name> [<check>]
+# <check> is _wb_dest_is_safe (default) or _wb_yield_is_safe.
 # Symlink-aware re-check, run immediately before each write. Resolves the
 # nearest existing ancestor of <target> with `pwd -P`, rebuilds the path from
 # there, and re-applies _wb_dest_is_safe to the result. Catches a dest whose
@@ -815,7 +832,7 @@ _wb_dest_physical_is_safe() {
         *) return 1 ;;
     esac
     # shellcheck disable=SC2088
-    _wb_dest_is_safe "~/${rel}" "${module}"
+    "${3:-_wb_dest_is_safe}" "~/${rel}" "${module}"
 }
 
 # workbench_manifest_paths_safe <manifest> <module-name>
@@ -847,7 +864,7 @@ workbench_manifest_paths_safe() {
         # included — 'wb files use' can move what's at them aside.
         while IFS= read -r yield_path; do
             [[ -z "${yield_path}" ]] && continue
-            if ! _wb_dest_is_safe "${yield_path}" "${module}"; then
+            if ! _wb_yield_is_safe "${yield_path}" "${module}"; then
                 log_error "manifest: deploy yield_to '${yield_path}' violates dest validation"
                 bad=1
             fi

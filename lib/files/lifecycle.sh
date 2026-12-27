@@ -102,9 +102,10 @@ _wb_files_is_our_link() {
 # remove at a user path. overrides_src's engine-computed path lives under
 # ~/.config/workbench/, denylisted by design, and is exempt (D48).
 _wb_files_path_safe() {
-    local module="$1" path="$2" kind="${3:-deploy}"
+    local module="$1" path="$2" kind="${3:-deploy}" check=_wb_dest_is_safe
     [[ "${kind}" == "overrides" ]] && return 0
-    if ! _wb_dest_physical_is_safe "$(_wb_expand_dest "${path%/}")" "${module}"; then
+    [[ "${kind}" == "yield" ]] && check=_wb_yield_is_safe
+    if ! _wb_dest_physical_is_safe "$(_wb_expand_dest "${path%/}")" "${module}" "${check}"; then
         log_error "  refusing ${path} — resolves through a symlink to a denied location"
         return 1
     fi
@@ -404,7 +405,7 @@ _wb_files_displace() {
     local module="$1" owner="$2" path="$3" real backup
     real="$(_wb_expand_dest "${path}")"
     [[ -e "${real}" || -L "${real}" ]] || return 0
-    _wb_files_path_safe "${module}" "${path}" || return 1
+    _wb_files_path_safe "${module}" "${path}" yield || return 1
     backup="$(_wb_files_move_aside "${module}" "${real}")" || return 1
     _wb_files_table_put "$(workbench_files_displaced_path "${module}")" '# owner|path|backup' 2 "${path}" \
         "${owner}|${path}|${backup}"
@@ -421,7 +422,7 @@ _wb_files_undisplace() {
         real="$(_wb_expand_dest "${p}")"
         if [[ -e "${real}" || -L "${real}" ]]; then
             log_warn "  ${p} exists again — leaving it; your earlier version is at ${b}"
-        elif ! _wb_files_path_safe "${module}" "${p}"; then
+        elif ! _wb_files_path_safe "${module}" "${p}" yield; then
             rc=1
         elif [[ -e "${b}" || -L "${b}" ]]; then
             mkdir -p "$(dirname "${real}")"
@@ -447,7 +448,7 @@ _wb_files_yield_hit() {
     [[ -z "${yield_csv}" ]] && return 1
     while IFS= read -r path; do
         [[ -z "${path}" ]] && continue
-        _wb_dest_is_safe "${path}" "" || continue
+        _wb_yield_is_safe "${path}" "" || continue
         real="$(_wb_expand_dest "${path}")"
         if [[ -e "${real}" || -L "${real}" ]]; then
             WB_FILES_YIELD_PATH="${path}"
@@ -462,7 +463,7 @@ _wb_files_displace_yields() {
     [[ -z "${yield_csv}" ]] && return 0
     while IFS= read -r path; do
         [[ -z "${path}" ]] && continue
-        _wb_dest_is_safe "${path}" "" || continue
+        _wb_yield_is_safe "${path}" "" || continue
         _wb_files_displace "${module}" "${owner}" "${path}" || return 1
     done < <(printf '%s\n' "${yield_csv}" | tr ',' '\n')
 }
@@ -592,7 +593,7 @@ workbench_files_targets() {
         ok_yield=""
         while IFS= read -r path; do
             [[ -z "${path}" ]] && continue
-            if _wb_dest_is_safe "${path}" "${module}" && _wb_files_key_ok "${path}"; then
+            if _wb_yield_is_safe "${path}" "${module}" && _wb_files_key_ok "${path}"; then
                 ok_yield="${ok_yield:+${ok_yield},}${path}"
             elif [[ -n "${log_refusals}" ]]; then
                 log_error "workbench_deploy_module: ${module}: ignoring unsafe yield_to path '${path}'"

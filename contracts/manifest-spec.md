@@ -325,7 +325,7 @@ forward-compatibility posture as the rest of this spec.
 | `deploy[].force` | no | `false` | Legacy spelling of `lifecycle: generated` (copy mode). Contradicting `lifecycle` is a validation error. |
 | `deploy[].platforms` | no | (all) | List containing only `linux`/`macos`. |
 | `deploy[].lifecycle` | no | `managed` (`generated` if `force: true`) | `seed` \| `managed` \| `generated`. Copy mode only. |
-| `deploy[].yield_to` | no | — | Flow list of `~/` paths where the same tool also reads its config. Full dest validation applies. Any mode. |
+| `deploy[].yield_to` | no | — | Flow list of `~/` paths where the same tool also reads its config. Full dest validation applies, except that `~/.config/git/ignore` and `~/.config/git/attributes` are allowed (Core API 1.19). Any mode. |
 | `core_api` | no | — | Semver range this module targets. Absent = `register:` ignored. |
 | `sync.enabled` | no | `true` | Module-level default; machine state can override. |
 | `info.description` | no | — | Free text, shown by `wb module info`. No functional effect — read regardless of whether `core_api` is declared. |
@@ -454,12 +454,14 @@ At most one entry per (`tool`, `position`). Valid in `version: 1` and `version: 
 
 | Adapter | Candidate targets, in the tool's load order | Target when none exists | `under` | `over` | Validated with |
 |---|---|---|---|---|---|
-| `gitconfig` | `~/.gitconfig` only | `~/.gitconfig` | top | bottom | `git config --file <target> --includes --list` |
+| `gitconfig` | `~/.gitconfig`; for `under`, `~/.config/git/config` when it holds settings | `~/.gitconfig` | top | bottom | `git config --file <target> --includes --list` |
 | `ssh_config` | `~/.ssh/config` only | `~/.ssh/config` (600, in a 700 `~/.ssh`) | bottom, after `Match all` | top | `ssh -F <target> -G workbench-validate.invalid` |
 | `tmux.conf` | `~/.tmux.conf`, `$XDG_CONFIG_HOME/tmux/tmux.conf`, `~/.config/tmux/tmux.conf` | `~/.config/tmux/tmux.conf` if `tmux -V` ≥ 3.1, else `~/.tmux.conf` | top | bottom | — |
 | `vimrc` | `~/.vimrc`, `~/.vim/vimrc`, `$XDG_CONFIG_HOME/vim/vimrc` (or `~/.config/vim/vimrc`) | `~/.vimrc` | top | bottom | — |
 
-The target is the first candidate that exists, and stays that file once core has recorded it. `gitconfig` never targets `~/.config/git/config`: when `~/.gitconfig` is absent, `git config --global` writes into the XDG file, so the user's own settings would land inside workbench's file. git, tmux and vim keep the last value they read, so `under` goes at the top; ssh keeps the first, so its `under` block goes at the bottom.
+The target is the first candidate that exists, and stays that file once core has recorded it. git, tmux and vim keep the last value they read, so `under` goes at the top; ssh keeps the first, so its `under` block goes at the bottom.
+
+git reads `~/.config/git/config` before `~/.gitconfig`, so when the first holds anything of the user's, a `gitconfig` `under` block goes at its top and their settings in either file win (Core API 1.19). Core never creates that file: `git config --global` writes there while `~/.gitconfig` doesn't exist. An active block in `~/.gitconfig` moves across on the module's next deploy; a skipped, edited, removed or restored one stays. `over` blocks stay in `~/.gitconfig`, which git reads last.
 
 The block holds an absolute-path include of `<module>/current/<src>`, so every update flows through without rewriting it:
 
