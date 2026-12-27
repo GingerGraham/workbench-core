@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.49.0] - 2026-12-27
+
 ### Added
 
 - **A module can leave its git ignore or attributes list out when you have
