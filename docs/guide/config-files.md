@@ -38,6 +38,12 @@ The block sits where your own settings override it: before them for git, tmux an
 - The module's settings update with the module. There's nothing to approve.
 - Delete the block's two marker lines and workbench never adds it back.
 
+### git's two config files
+
+git reads `~/.config/git/config` and then `~/.gitconfig`. If `~/.config/git/config` holds settings of yours, the block of defaults goes at its top instead, so your settings in either file win. Workbench never creates that file. Blocks that are meant to win over your settings stay in `~/.gitconfig`.
+
+If you add settings to `~/.config/git/config` after installing, the block moves there the next time the module updates.
+
 `wb files status` lists every block under "Layers".
 
 To manage blocks, refer to them by the tool's name: `gitconfig`, `ssh_config`, `tmux.conf` or `vimrc`. A few blocks are placed to win over your settings, such as workbench-git's per-project identities. Those are named `<tool>:over`, for example `gitconfig:over`.

@@ -78,9 +78,9 @@ _wb_layers_tilde() {
 _wb_layers_candidates() {
     case "$1" in
         gitconfig)
-            # Never ~/.config/git/config: when ~/.gitconfig is absent,
-            # 'git config --global' writes into the XDG file — the user's own
-            # settings would land inside workbench's file.
+            # The default. An 'under' block goes into the user's own
+            # ~/.config/git/config instead when they have one: see
+            # workbench_layers_target.
             printf '~/.gitconfig\n' ;;
         ssh_config)
             printf '~/.ssh/config\n' ;;
@@ -187,8 +187,33 @@ workbench_layers_id() {
 # workbench_layers_target <module> <tool> <position>
 # The file a layer lives in: its recorded target once one exists, else the
 # first candidate that exists, else the adapter's default.
+#
+# gitconfig, 'under': git reads ~/.config/git/config before ~/.gitconfig, so
+# defaults placed in ~/.gitconfig beat settings the user keeps in the other
+# file. When that file holds settings of theirs, the block goes at its top.
+# It is never created: 'git config --global' writes there while ~/.gitconfig
+# doesn't exist. An 'under' block recorded in ~/.gitconfig moves across
+# (_wb_layers_git_move) while it is active; edited, removed, restored or
+# skipped, the user has decided, and it stays where it is recorded.
 workbench_layers_target() {
-    local module="$1" tool="$2" position="$3" c
+    local module="$1" tool="$2" position="$3" c xdg
+    if [[ "${tool}" == "gitconfig" && "${position}" == "under" ]]; then
+        c="$(_wb_layers_git_xdg_recorded "${module}")"
+        if [[ -n "${c}" ]]; then
+            printf '%s\n' "${c}"; return 0
+        fi
+        xdg="$(_wb_layers_git_xdg_target)"
+        # Outside your home directory (XDG_CONFIG_HOME) core doesn't write:
+        # stay in ~/.gitconfig rather than fail the deploy.
+        if _wb_layers_physical_ok "$(_wb_expand_dest "${xdg}")" \
+            && _wb_layers_has_user_lines "$(_wb_expand_dest "${xdg}")" "$(_wb_layers_comment_class gitconfig)"; then
+            # shellcheck disable=SC2088  # a ledger key
+            case "$(workbench_files_policy_get "${module}" gitconfig)/$(workbench_files_ledger_field "${module}" '~/.gitconfig#under' 3)" in
+                skip/*|*/user|*/removed|*/restored) ;;
+                *) printf '%s\n' "${xdg}"; return 0 ;;
+            esac
+        fi
+    fi
     while IFS= read -r c; do
         if [[ -n "$(workbench_files_ledger_get "${module}" "${c}#${position}")" ]]; then
             printf '%s\n' "${c}"; return 0
@@ -200,6 +225,107 @@ workbench_layers_target() {
         fi
     done < <(_wb_layers_candidates "${tool}")
     _wb_layers_default_target "${tool}"
+}
+
+# git's second per-user file, ~/-form.
+_wb_layers_git_xdg_target() {
+    _wb_layers_tilde "${XDG_CONFIG_HOME:-${HOME}/.config}/git/config"
+}
+
+# The recorded target of this module's 'under' block when it isn't
+# ~/.gitconfig. Read from the ledger, not from XDG_CONFIG_HOME: the sync
+# timer may not have the variable the user's shell sets.
+_wb_layers_git_xdg_recorded() {
+    workbench_files_ledger_rows "$1" | awk -F'|' '
+        $2 == "layer" && $1 ~ /\/git\/config#under$/ { sub(/#under$/, "", $1); print $1; exit }'
+}
+
+# _wb_layers_git_move <module>
+# The current target (WB_L_*) is ~/.config/git/config and the ledger still
+# has the 'under' block in ~/.gitconfig: take it out of there. The caller then
+# applies the layer to the new target as a first apply. ~/.gitconfig itself
+# stays; if core created it, the 'over' row remembers that instead, so
+# restore still removes an empty one.
+#
+# The block is read before it moves, as any apply would: the ledger can still
+# say 'active' for a block the user has since removed or edited. Returns 0 to
+# carry on, 3 when the block stays the user's (nothing more to apply), 1 on a
+# failed write.
+_wb_layers_git_move() {
+    local module="$1" old_row old_original over_row rc=0
+    [[ "${WB_L_TOOL}" == "gitconfig" && "${WB_L_POSITION}" == "under" ]] || return 0
+    # shellcheck disable=SC2088  # ledger keys
+    [[ "${WB_L_TARGET}" == '~/.gitconfig' ]] && return 0
+    # shellcheck disable=SC2088
+    old_row="$(workbench_files_ledger_get "${module}" '~/.gitconfig#under')"
+    [[ -n "${old_row}" ]] || return 0
+    old_original="$(printf '%s\n' "${old_row}" | awk -F'|' '{ print $5 }')"
+    _wb_layers_git_take_block "${module}" "${old_original}" || rc=$?
+    [[ "${rc}" -eq 0 ]] || return "${rc}"
+    if [[ "${old_original}" == "+created" ]]; then
+        # shellcheck disable=SC2088
+        over_row="$(workbench_files_ledger_get "${module}" '~/.gitconfig#over')"
+        if [[ "$(printf '%s\n' "${over_row}" | awk -F'|' '{ print $5 }')" == "-" ]]; then
+            # shellcheck disable=SC2088
+            workbench_files_ledger_set "${module}" '~/.gitconfig#over' layer \
+                "$(printf '%s\n' "${over_row}" | awk -F'|' '{ print $3 }')" \
+                "$(printf '%s\n' "${over_row}" | awk -F'|' '{ print $4 }')" "+created"
+        fi
+    elif [[ "${old_original}" != "-" ]]; then
+        log_info "  ~/.gitconfig as it was before 'wb files use' is still at ${old_original}"
+    fi
+    # shellcheck disable=SC2088
+    workbench_files_ledger_delete "${module}" '~/.gitconfig#under'
+    log_info "  your git settings in ${WB_L_TARGET} now win over ${module}'s defaults: the block moves there from ~/.gitconfig"
+}
+
+# _wb_layers_git_take_block <module> <original>
+# Removes the 'under' block from ~/.gitconfig, keeping any line added inside
+# it. Markers gone: records 'removed'. A line of core's gone: records 'user'.
+# Both return 3. A missing file is not a removal (it may have been renamed to
+# ~/.config/git/config).
+_wb_layers_git_take_block() {
+    local module="$1" original="$2" real="${HOME}/.gitconfig" s e w rc=0
+    # shellcheck disable=SC2088  # a name and a ledger key
+    local target='~/.gitconfig' key='~/.gitconfig#under'
+    [[ -f "${real}" ]] || return 0
+    read -r s e <<< "$(_wb_layers_locate "${real}" \
+        "$(workbench_layers_marker_start "${module}" gitconfig under)" \
+        "$(workbench_layers_marker_end "${module}" gitconfig under)")"
+    if [[ "${s}" -eq 0 ]]; then
+        workbench_files_ledger_set "${module}" "${key}" layer removed - "${original}"
+        log_info "  ${target}: you removed ${module}'s ${WB_L_ID} block — workbench won't add it again ('wb files use ${module} ${WB_L_ID}' brings it back)"
+        return 3
+    fi
+
+    w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer.XXXXXX")" || return 1
+    : > "${w}/missing"
+    : > "${w}/extras"
+    if [[ "${e}" -gt 0 ]]; then
+        sed -n "$((s + 1)),$((e - 1))p" "${real}" > "${w}/found"
+        workbench_layers_block "${module}" gitconfig under "${WB_L_SOURCE}" false | sed '1d;$d' > "${w}/want"
+        _wb_layers_compare "${w}/want" "${w}/found" gitconfig "${w}/missing" "${w}/extras"
+    fi
+    if [[ "${e}" -eq 0 || -s "${w}/missing" ]]; then
+        workbench_files_ledger_set "${module}" "${key}" layer user - "${original}"
+        log_info "  ${target}: you edited ${module}'s ${WB_L_ID} block — it's yours now; workbench won't change it ('wb files use ${module} ${WB_L_ID}' resets it)"
+        rm -rf "${w}"
+        return 3
+    fi
+
+    {
+        if [[ "${s}" -gt 1 ]]; then sed -n "1,$((s - 1))p" "${real}"; fi
+        cat "${w}/extras"
+        sed -n "$((e + 1)),\$p" "${real}"
+    } > "${w}/new"
+    if _wb_layers_write gitconfig "${real}" "${w}/new"; then
+        log_info "  removed ${module}'s ${WB_L_ID} block from ${target}"
+    else
+        log_error "  failed to write ${target}"
+        rc=1
+    fi
+    rm -rf "${w}"
+    return "${rc}"
 }
 
 # workbench_layers_target_lines <module> <manifest> <current_dir> [--log]
@@ -687,6 +813,15 @@ workbench_layers_apply() {
         workbench_layers_remove_block "${module}" "${line}" || return 1
         [[ "${state}" == "restored" ]] || workbench_files_ledger_set "${module}" "${WB_L_KEY}" layer user - "${original}"
         return 0
+    fi
+    # 1b. git's defaults move out of ~/.gitconfig when the user's settings
+    #     are in ~/.config/git/config
+    if [[ "${mode}" != "settle" ]]; then
+        _wb_layers_git_move "${module}" || rc=$?
+        # 3: you removed or edited the block; it stays as you left it
+        [[ "${rc}" -eq 3 ]] && return 0
+        [[ "${rc}" -eq 0 ]] || return 1
+        _wb_layers_fields "${line}"
     fi
     # 2. a symlinked target (stow, chezmoi, yadm) — only with consent
     if [[ -L "${WB_L_REAL}" && "${policy}" != "managed" ]]; then
@@ -1188,7 +1323,7 @@ _wb_layers_unchanged_since_use() {
 # module dropped the layer).
 _wb_layers_tool_for_target() {
     case "$1" in
-        *gitconfig)   printf 'gitconfig\n' ;;
+        *gitconfig|*/git/config) printf 'gitconfig\n' ;;
         */.ssh/config) printf 'ssh_config\n' ;;
         *tmux*)       printf 'tmux.conf\n' ;;
         *vimrc)       printf 'vimrc\n' ;;

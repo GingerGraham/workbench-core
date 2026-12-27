@@ -60,6 +60,17 @@ else
     echo "  validate.sh: ${VALIDATE_FILES}"
 fi
 
+PARSE_YIELD="$(grep -E '^_WB_YIELD_ALLOWED_REL=' "${REPO_ROOT}/lib/manifest/parse.sh")"
+VALIDATE_YIELD="$(grep -E '^_WB_YIELD_ALLOWED_REL=' "${REPO_ROOT}/lib/manifest/validate.sh")"
+
+if [[ -n "${PARSE_YIELD}" && "${PARSE_YIELD}" == "${VALIDATE_YIELD}" ]]; then
+    ok "_WB_YIELD_ALLOWED_REL is byte-identical between parse.sh and validate.sh"
+else
+    fail "_WB_YIELD_ALLOWED_REL is missing or has drifted between parse.sh and validate.sh"
+    echo "  parse.sh:    ${PARSE_YIELD}"
+    echo "  validate.sh: ${VALIDATE_YIELD}"
+fi
+
 PARSE_ADAPTERS="$(grep -E '^_WB_LAYER_ADAPTERS=' "${REPO_ROOT}/lib/manifest/parse.sh")"
 VALIDATE_ADAPTERS="$(grep -E '^_WB_LAYER_ADAPTERS=' "${REPO_ROOT}/lib/manifest/validate.sh")"
 

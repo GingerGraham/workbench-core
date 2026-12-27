@@ -101,6 +101,10 @@ once core's own `core`-tier registration is sourced:
   question, a flag). **New in `CORE_API_VERSION` 1.18**: `preference:` and
   `summary:` on `layers[]`; `workbench_layers_is_preference`,
   `workbench_layers_summary` (docs/decisions-log.md D174).
+- **New in `CORE_API_VERSION` 1.19**: `deploy[].yield_to` accepts
+  `~/.config/git/ignore` and `~/.config/git/attributes`, and a `gitconfig`
+  `under` layer goes into the user's `~/.config/git/config` when that file
+  holds settings of theirs (docs/decisions-log.md D195). No new functions.
 - `workbench_complete <provider> <command>...` — tab completion for a
   module's commands, in bash and zsh, from one provider function written in
   plain shell. Core calls `<provider> <index> <word0> <word1> ...`: `<word0>`
@@ -256,7 +260,9 @@ with `command -v`, falling back to `column -t`. Modules that call
 `workbench_pick` declare `core_api: ">=1.17 <2.0"`, and guard the call with
 `command -v`, falling back to a prompt of their own. Modules that
 mark a layer `preference: true` declare `core_api: ">=1.18 <2.0"`: an older
-core ignores the key and adds the layer without asking.
+core ignores the key and adds the layer without asking. Modules that name
+git's ignore or attributes file in `yield_to` declare
+`core_api: ">=1.19 <2.0"`: an older core refuses the whole manifest.
 
 ## Install-helper functions (`lib/core/installers-common.sh`)
 
