@@ -274,6 +274,54 @@ workbench_manifest_paths_safe "${WORK}/good.yml" "${M}" >"${LOG}" 2>&1 \
     && bash "${REPO_ROOT}/lib/manifest/validate.sh" "${WORK}/good.yml" >>"${LOG}" 2>&1 \
     && ok "13: ignore and attributes are accepted in yield_to" || { fail "13: good manifest refused"; cat "${LOG}"; }
 
+# ── 15–21. settings added since the last deploy: every command acts on the
+# block where it is, or moves it first ───────────────────────────────────────
+files() { ( _wb_cmd_files "$@" ) </dev/null >"${WORK}/out" 2>&1; }
+window() { upgrade_start; workbench_module_conf_set "${M}" REGISTERED true; }
+
+window; files status "${M}"
+grep -qE 'gitconfig +~/\.gitconfig +under +[^ ]+ +active' "${WORK}/out" \
+    && ok "15: status names the file the block is in" || { fail "15: status"; cat "${WORK}/out"; }
+
+window; files policy "${M}" gitconfig skip
+[[ "$(get pull.rebase)" == "true" && "$(blocks "${G}" under)" == 0 && "$(blocks "${X}" under)" == 0 ]] \
+    && ok "16: skip removes the block from ~/.gitconfig" || { fail "16: skip"; show; }
+deploy_snap; deploy_snap
+[[ "$(blocks "${G}" under)" == 0 && "$(blocks "${X}" under)" == 0 ]] \
+    && ok "16: and it stays out" || { fail "16: the block came back"; show; }
+
+window; files restore "${M}" gitconfig --yes; deploy_snap
+[[ "$(get pull.rebase)" == "true" && "$(blocks "${G}" under)" == 0 && "$(blocks "${X}" under)" == 0 ]] \
+    && ok "17: restore removes the block from ~/.gitconfig" || { fail "17: restore"; show; }
+
+window; files use "${M}" gitconfig --yes
+grep -qF '~/.config/git/config: ' "${WORK}/out" && ! grep -qE '^  ~/\.gitconfig: ' "${WORK}/out" \
+    && ok "18: the use preview names the file it replaces" || { fail "18: preview"; cat "${WORK}/out"; }
+[[ "$(blocks "${G}" under)" == 0 && "$(blocks "${X}" under)" == 1 && "$(blocks "${G}" over)" == 1 ]] \
+    && ok "18: one block afterwards, the over block still in ~/.gitconfig" || { fail "18: blocks"; show; }
+files restore "${M}" gitconfig --yes
+cmp -s "${X}" "${WORK}/x-orig" && ok "18: restore gives your file back unchanged" || { fail "18: restore after use"; show; }
+
+window; files settle "${M}"
+[[ "$(get pull.rebase)" == "true" && "$(blocks "${G}" under)" == 0 && "$(blocks "${X}" under)" == 1 ]] \
+    && ok "19: settle moves the block" || { fail "19: settle"; show; }
+cp "${X}" "${WORK}/x1"; cp "${G}" "${WORK}/g1"; files settle "${M}"
+cmp -s "${X}" "${WORK}/x1" && cmp -s "${G}" "${WORK}/g1" && ok "19: a second settle changes nothing" || { fail "19: second settle"; show; }
+
+# What core 2.49.0 left behind: skipped, the block still in ~/.gitconfig.
+window
+workbench_files_policy_set "${M}" gitconfig skip
+workbench_files_ledger_set "${M}" '~/.config/git/config#under' layer user - -
+deploy_snap
+[[ "$(get pull.rebase)" == "true" && "$(blocks "${G}" under)" == 0 && "$(blocks "${G}" over)" == 1 ]] \
+    && ok "20: a block 2.49.0 left after skip is removed" || { fail "20: stray block"; show; }
+
+window; mkdir -p "${HOME}/dot"; mv "${X}" "${HOME}/dot/config"; ln -s "${HOME}/dot/config" "${X}"
+files settle "${M}"; files status "${M}"
+cmp -s "${HOME}/dot/config" "${WORK}/x-orig" && [[ "$(get pull.rebase)" == "true" && "$(blocks "${G}" under)" == 0 ]] \
+    && grep -q "wb files resolve ${M} gitconfig" "${WORK}/out" \
+    && ok "21: a symlinked ~/.config/git/config isn't written, and is listed as waiting" || { fail "21: symlink"; cat "${WORK}/out"; show; }
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

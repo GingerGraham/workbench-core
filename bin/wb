@@ -2507,6 +2507,10 @@ _wb_files_preview_use() {
     local module="$1" line="$2" real state original path
     _wb_files_target_fields "${line}"
     if [[ "${WB_T_MODE}" == "layer" ]]; then
+        line="$(workbench_layers_use_line "${module}" "${line}")"
+        _wb_files_target_fields "${line}"
+    fi
+    if [[ "${WB_T_MODE}" == "layer" ]]; then
         printf '  %s: only workbench'"'"'s block (%s/%s)\n' "$(_wb_files_display_path "${WB_T_DEST%#*}")" "${module}" "${WB_T_BASE}"
         if workbench_layers_target_is_users "${line}"; then
             if [[ -L "$(_wb_expand_dest "${WB_T_DEST%#*}")" ]]; then
