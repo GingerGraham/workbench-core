@@ -39,7 +39,7 @@ wb install --bundle server
 | [`security`](https://github.com/GingerGraham/workbench-security) | Security scanners, signing tooling, password manager CLIs/apps, and LUKS2+TPM2 disk encryption management |
 | [`ai`](https://github.com/GingerGraham/workbench-ai) | Installers for AI CLIs (Claude Code, GitHub Copilot CLI, Antigravity, Specify/spec-kit) |
 | [`desktop`](https://github.com/GingerGraham/workbench-desktop) | GUI desktop app installers and Flatpak |
-| [`devtools`](https://github.com/GingerGraham/workbench-devtools) | Go/Python/Node dev environment wiring, plus nvm/Edit/jq/uv/snapd installers |
+| [`devtools`](https://github.com/GingerGraham/workbench-devtools) | Go/Python/Node dev environment wiring, plus nvm/Edit/jq/uv/mise/snapd and code editor (VS Code, Zed) installers |
 | [`distro`](https://github.com/GingerGraham/workbench-distro) | Distro updates, release upgrades and DNF tuning: `distro-update`, `distro-upgrade`, `dnf-update`, `apt-update`, and per-distribution release-upgrade commands |
 
 Add modules by name. You can add several at once:
