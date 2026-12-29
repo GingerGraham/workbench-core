@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.49.3] - 2026-12-29
+
 ### Fixed
 
 - **`wb files restore` puts your settings back after `use` and then `policy
