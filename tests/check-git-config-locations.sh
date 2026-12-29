@@ -376,7 +376,7 @@ reset_case; use_start; printf '[core]\n\texcludesfile = ~/mine\n' >> "${G}"; fil
     && ok "29: your own ignore file setting stays" || { fail "29: core.excludesfile"; show; }
 
 reset_case; use_start
-# shellcheck disable=SC2317  # command() is called by the code under test
+# shellcheck disable=SC2317,SC2329  # command() is called by the code under test
 ( command() { [[ "$1" == "-v" && "$2" == "git" ]] && return 1; builtin command "$@"; }; files use "${M}" gitconfig --yes )
 grep -q "git isn't installed" "${WORK}/out" && kept && [[ "$(get pull.rebase)" == "merges" ]] \
     && ok "30: without git nothing of yours is removed" || { fail "30: no git"; cat "${WORK}/out"; show; }
