@@ -322,6 +322,72 @@ cmp -s "${HOME}/dot/config" "${WORK}/x-orig" && [[ "$(get pull.rebase)" == "true
     && grep -q "wb files resolve ${M} gitconfig" "${WORK}/out" \
     && ok "21: a symlinked ~/.config/git/config isn't written, and is listed as waiting" || { fail "21: symlink"; cat "${WORK}/out"; show; }
 
+# ── 22–30. 'use' replaces only the settings the module sets ─────────────────
+mine() {
+    printf '[user]\n\temail = x@example.invalid\n\tsigningkey = ssh-ed25519 AAAA\n[gpg]\n\tformat = ssh\n[commit]\n\tgpgsign = true\n'
+    printf '# my pull settings\n[pull]\n\trebase = merges\n\tff = only\n[alias]\n\tco = checkout\n'
+    printf '[credential "https://git.example"]\n\thelper = !my-helper\n[filter "lfs"]\n\trequired = true\n'
+}
+use_start() { mine > "${G}"; cp "${G}" "${WORK}/g-orig"; deploy_snap; workbench_module_conf_set "${M}" REGISTERED true; }
+kept() {
+    [[ "$(get alias.co)" == "checkout" && "$(get pull.ff)" == "only" && "$(get gpg.format)" == "ssh" \
+        && "$(get commit.gpgsign)" == "true" && "$(get filter.lfs.required)" == "true" \
+        && "$(get credential.https://git.example.helper)" == '!my-helper' ]]
+}
+
+reset_case; use_start; files use "${M}" gitconfig --yes
+[[ "$(get pull.rebase)" == "false" ]] && ok "22: use: the module's pull.rebase applies" || { fail "22: pull.rebase=$(get pull.rebase)"; show; }
+kept && grep -q '^# my pull settings' "${G}" && ok "22: everything else of yours stays" || { fail "22: lost settings"; show; }
+grep -qF "replace pull.rebase (yours: merges, workbench's: false)" "${WORK}/out" \
+    && ok "22: the preview says what it replaces" || { fail "22: preview"; cat "${WORK}/out"; }
+files restore "${M}" all --yes
+cmp -s "${G}" "${WORK}/g-orig" && ok "22: restore all gives your file back unchanged, with no block left in it" || { fail "22: restore all"; show; }
+
+reset_case; xdg_settings; cp "${X}" "${WORK}/x-orig"; use_start; files use "${M}" gitconfig --yes
+[[ "$(get pull.rebase)" == "false" ]] && kept && [[ "$(blocks "${G}" over)" == 1 ]] \
+    && ok "23: settings in both files: the module's applies, the rest stays" || { fail "23: use, both files"; show; }
+grep -q '^  ~/\.gitconfig: ' "${WORK}/out" && ok "23: the preview names both files" || { fail "23: preview"; cat "${WORK}/out"; }
+files use "${M}" gitconfig --yes; files restore "${M}" all --yes
+cmp -s "${G}" "${WORK}/g-orig" && cmp -s "${X}" "${WORK}/x-orig" \
+    && ok "24: use twice, then restore all: both files back unchanged" || { fail "24: restore both"; show; }
+
+reset_case; xdg_settings; use_start; files use "${M}" gitconfig --yes
+git config --file "${G}" alias.added log; files restore "${M}" gitconfig --yes
+[[ "$(get alias.added)" == "log" ]] && grep -q "added since" "${WORK}/out" \
+    && ok "25: restore keeps a setting you added after use, and says where the backup is" || { fail "25: added since"; cat "${WORK}/out"; show; }
+
+reset_case; printf '[alias]\n\tco = checkout\n' > "${G}"; deploy_snap; workbench_module_conf_set "${M}" REGISTERED true
+files use "${M}" gitconfig --yes
+grep -q "none of them clash" "${WORK}/out" && [[ "$(get alias.co)" == "checkout" ]] \
+    && ok "26: nothing clashes: nothing is removed" || { fail "26: no clash"; cat "${WORK}/out"; }
+
+reset_case; printf '[pull]\n\trebase = true\n' > "${HOME}/extra"; use_start
+printf '[include]\n\tpath = ~/extra\n' >> "${G}"; files use "${M}" gitconfig --yes
+grep -q "pull.rebase is still 'true'.*extra" "${WORK}/out" \
+    && ok "27: a file you include that still wins is named" || { fail "27: still set"; cat "${WORK}/out"; }
+
+reset_case; xdg_settings; use_start; mkdir -p "${HOME}/dot"; mv "${G}" "${HOME}/dot/gitconfig"; ln -s "${HOME}/dot/gitconfig" "${G}"
+files use "${M}" gitconfig --yes
+[[ -L "${G}" && "$(get pull.rebase)" == "false" ]] && kept && grep -q 'write through the link' "${WORK}/out" \
+    && ok "28: a symlinked ~/.gitconfig stays a link" || { fail "28: symlink"; cat "${WORK}/out"; show; }
+
+reset_case; use_start; printf '[core]\n\texcludesfile = ~/mine\n' >> "${G}"; files use "${M}" gitconfig --yes
+[[ "$(git config --file "${G}" core.excludesfile)" == "~/mine" ]] \
+    && ok "29: your own ignore file setting stays" || { fail "29: core.excludesfile"; show; }
+
+reset_case; use_start
+# shellcheck disable=SC2317,SC2329  # command() is called by the code under test
+( command() { [[ "$1" == "-v" && "$2" == "git" ]] && return 1; builtin command "$@"; }; files use "${M}" gitconfig --yes )
+grep -q "git isn't installed" "${WORK}/out" && kept && [[ "$(get pull.rebase)" == "merges" ]] \
+    && ok "30: without git nothing of yours is removed" || { fail "30: no git"; cat "${WORK}/out"; show; }
+
+# A file with no final newline must not run into the block that follows it.
+reset_case; xdg_settings; printf '[alias]\n\tco = checkout\n[pull]\n\trebase = merges' > "${G}"; cp "${G}" "${WORK}/g-orig"
+deploy_snap; workbench_module_conf_set "${M}" REGISTERED true
+files use "${M}" gitconfig --yes; files restore "${M}" gitconfig --yes
+[[ "$(get pull.rebase)" == "merges" && "$(blocks "${G}" over)" == 1 ]] && git config --file "${G}" --list >/dev/null \
+    && ok "31: restore with no final newline: the over block stays on its own lines" || { fail "31: block after unterminated line"; show; }
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

@@ -246,6 +246,8 @@ A layer's row is keyed by its layer id instead of a path — `<tool>` for an `un
 
 `<owner-dest>|<path>|<backup>` for each user file `wb files use` moved aside on behalf of `<owner-dest>` (a `yield_to` competitor). `wb files restore` of the owner copies each back and drops its row.
 
+The owner can also be a git layer, `<target>#under`, for the `~/.gitconfig` that `wb files use` took settings out of. That path is a file still in use: `restore` rewrites it around the workbench blocks in it rather than copying the backup over it.
+
 ### `files.pending`
 
 `<dest>|held` or `<dest>|moved` (an edited copy whose default has changed since), or `<target>#<position>|linked` (a layer whose target is a symlink the user manages, waiting on `wb files resolve <module> <layer-id> use|keep` — D82). Rewritten after every deploy and every `wb files` change; deleted when empty. Read by the loader's shell-start notice and `wb status`, by existence and line count only.

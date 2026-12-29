@@ -2511,7 +2511,11 @@ _wb_files_preview_use() {
         _wb_files_target_fields "${line}"
     fi
     if [[ "${WB_T_MODE}" == "layer" ]]; then
-        printf '  %s: only workbench'"'"'s block (%s/%s)\n' "$(_wb_files_display_path "${WB_T_DEST%#*}")" "${module}" "${WB_T_BASE}"
+        if [[ "${WB_T_BASE%%:*}" == "gitconfig" ]]; then
+            printf '  %s: workbench'"'"'s block (%s/%s) and your other settings\n' "$(_wb_files_display_path "${WB_T_DEST%#*}")" "${module}" "${WB_T_BASE}"
+        else
+            printf '  %s: only workbench'"'"'s block (%s/%s)\n' "$(_wb_files_display_path "${WB_T_DEST%#*}")" "${module}" "${WB_T_BASE}"
+        fi
         if workbench_layers_target_is_users "${line}"; then
             if [[ -L "$(_wb_expand_dest "${WB_T_DEST%#*}")" ]]; then
                 printf '      back up the file your symlink points to, then write through the link\n'
@@ -2519,6 +2523,17 @@ _wb_files_preview_use() {
                 printf '      back up yours (restore puts it back)\n'
             fi
             workbench_layers_carry_summary "${line}"
+        fi
+        # shellcheck disable=SC2088  # a ledger key
+        if [[ "${WB_T_BASE}" == "gitconfig" && "${WB_T_DEST}" != '~/.gitconfig#under' ]] \
+            && [[ -n "$(_wb_layers_git_overlap "${HOME}/.gitconfig" "${WB_T_SOURCE}")" ]]; then
+            printf '  %s: git reads this file last, so its settings would still win\n' "$(_wb_files_display_path "${HOME}/.gitconfig")"
+            if [[ -L "${HOME}/.gitconfig" ]]; then
+                printf '      back up the file your symlink points to, then write through the link\n'
+            else
+                printf '      back up yours (restore puts it back)\n'
+            fi
+            _wb_layers_git_replace_summary "${HOME}/.gitconfig" "${WB_T_SOURCE}"
         fi
         return 0
     fi
@@ -3423,6 +3438,11 @@ _wb_files_preview_restore() {
             printf '      remove the file if nothing else is left in it (workbench created it)\n'
         elif [[ -n "${original}" && "${original}" != "-" ]]; then
             printf '      put back your original from %s\n' "${original}"
+        fi
+        if [[ -f "$(workbench_files_displaced_path "${module}")" ]]; then
+            while IFS='|' read -r o p b; do
+                [[ "${o}" == "${dest}" ]] && printf '  %s:\n      put back your settings from %s\n' "$(_wb_files_display_path "${p}")" "${b}"
+            done < <(grep -v '^#' "$(workbench_files_displaced_path "${module}")")
         fi
         return 0
     fi
@@ -5124,7 +5144,7 @@ Module updates flow through without asking. Name a layer by its id: the
 tool (gitconfig, ssh_config, tmux.conf, vimrc), or <tool>:over for the
 few blocks placed to win (workbench-git's per-project identities).
   status, diff    list layers and show the block against what's in the file
-  use             back up your file and leave only workbench's block
+  use             back up your file and use workbench's settings
   restore         remove the block (and put back what 'use' backed up)
   policy          skip (remove the block, stop adding it), managed or
                     default (add it again) — seed and follow don't apply

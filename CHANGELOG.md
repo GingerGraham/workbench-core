@@ -4,6 +4,18 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb files use git gitconfig` keeps your logins, signing and aliases.** It
+  removes only the settings the module's defaults also set, such as
+  `pull.rebase`, instead of everything but `[user]`. "Use workbench's" at
+  install and `--use-files` do the same.
+- **`use` removes those settings from `~/.gitconfig` too** when the block is
+  in `~/.config/git/config`, so the module's value applies. `restore` puts
+  both files back.
+- **`wb files restore` keeps the blocks that are there now**, and no longer
+  brings back a block from the backup.
+
 ## [2.49.1] - 2026-12-29
 
 ### Fixed

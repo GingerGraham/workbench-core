@@ -81,7 +81,7 @@ new_home() {
 }
 
 seed_user_files() {
-    printf '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[core]\n\teditor = nano\n' > "${HOME}/.gitconfig"
+    printf '[user]\n\tname = Fixture\n\temail = fixture@example.invalid\n[core]\n\teditor = nano\n[init]\n\tdefaultBranch = trunk\n' > "${HOME}/.gitconfig"
     printf 'set -g mouse off\n' > "${HOME}/.tmux.conf"
     mkdir -p "${HOME}/.config"
     printf 'format = "mine"\n' > "${HOME}/.config/starship.toml"
@@ -162,14 +162,15 @@ run_tty 'k\n' update choice
 asked && grep -q '>>> workbench choice/tmux.conf under >>>' "${HOME}/.tmux.conf" && [[ -n "$(conf_of choice RESOLVED_SHA)" ]] \
     && ok "quit, then 'wb update' from a terminal: asked again; keep deploys" || { fail "update after quit (rc ${rc})"; cat "${OUT}"; }
 
-# ── 4. answer u, then y: replaced, [user] carried; restore all ─────────────
+# ── 4. answer u, then y: replaced; restore all ─────────────
 new_home use; seed_user_files
 cp "${HOME}/.gitconfig" "${WORK}/g0"; cp "${HOME}/.tmux.conf" "${WORK}/t0"; cp "${HOME}/.config/starship.toml" "${WORK}/s0"
 run_tty 'u\ny\n' add choice "${URL}" --private --accept-third-party
 [[ "$(git config --file "${HOME}/.gitconfig" --get user.email)" == "fixture@example.invalid" ]] \
-    && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
-    && grep -q "keep your \[user\] section (name, email)" "${OUT}" \
-    && ok "use: gitconfig is workbench's block plus your carried [user] section (shown in the preview)" || { fail "use gitconfig: $(cat "${HOME}/.gitconfig")"; cat "${OUT}"; }
+    && ! git config --file "${HOME}/.gitconfig" --get init.defaultBranch >/dev/null \
+    && grep -qF "replace init.defaultbranch (yours: trunk, workbench's: main)" "${OUT}" \
+    && [[ "$(git config --file "${HOME}/.gitconfig" --get core.editor)" == "nano" ]] \
+    && ok "use: gitconfig keeps your settings, except the one workbench sets too (shown in the preview)" || { fail "use gitconfig: $(cat "${HOME}/.gitconfig")"; cat "${OUT}"; }
 [[ -z "$(blocks_stripped "${HOME}/.tmux.conf" | tr -d '[:space:]')" && "$(cat "${HOME}/.config/starship.toml")" == 'format = "$all"' ]] \
     && ok "use: tmux.conf is block-only; starship.toml is workbench's" || { fail "use tmux/starship"; cat "${HOME}/.tmux.conf"; }
 compgen -G "${XDG_DATA_HOME}/workbench/backups/*/*/choice-.gitconfig.*" >/dev/null \
@@ -188,8 +189,8 @@ run_tty 'c\ns\nu\nk\ny\n' add choice "${URL}" --private --accept-third-party
 cmp -s "${HOME}/.config/starship.toml" "${WORK}/s0" \
     && grep -q '^~/.config/starship.toml|skip$' "${XDG_DATA_HOME}/workbench/modules/choice/files.policy" \
     && ok "choose: s — a skip row, the file untouched" || { fail "choose skip"; cat "${OUT}"; }
-! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null && [[ "$(git config --file "${HOME}/.gitconfig" --get user.name)" == "Fixture" ]] \
-    && ok "choose: u — gitconfig replaced, [user] kept" || fail "choose use: $(cat "${HOME}/.gitconfig")"
+! git config --file "${HOME}/.gitconfig" --get init.defaultBranch >/dev/null && [[ "$(git config --file "${HOME}/.gitconfig" --get user.name)" == "Fixture" ]] \
+    && ok "choose: u — gitconfig's clashing setting replaced, the rest kept" || fail "choose use: $(cat "${HOME}/.gitconfig")"
 blocks_stripped "${HOME}/.tmux.conf" | cmp -s - "${WORK}/t0" && grep -q 'workbench choice/tmux.conf' "${HOME}/.tmux.conf" \
     && ok "choose: k — tmux.conf layered, your lines kept" || fail "choose keep: $(cat "${HOME}/.tmux.conf")"
 
@@ -234,7 +235,7 @@ fi
 new_home default; seed_user_files
 mkdir -p "${XDG_DATA_HOME}/workbench"; printf 'INSTALL_DEFAULT=use\n' > "${XDG_DATA_HOME}/workbench/files.conf"
 run_tty '\ny\n' add choice "${URL}" --private --accept-third-party
-grep -q "\[u\] use workbench's (default)" "${OUT}" && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
+grep -q "\[u\] use workbench's (default)" "${OUT}" && ! git config --file "${HOME}/.gitconfig" --get init.defaultBranch >/dev/null \
     && ok "INSTALL_DEFAULT=use: Enter picks use" || { fail "Enter with default use"; cat "${OUT}"; }
 new_home default2; seed_user_files
 mkdir -p "${XDG_DATA_HOME}/workbench"; printf 'INSTALL_DEFAULT=use\n' > "${XDG_DATA_HOME}/workbench/files.conf"
@@ -257,7 +258,7 @@ run_tty 'u\ny\n' add choice "${URL}" --private --accept-third-party --keep-files
 
 new_home useflag; seed_user_files
 run_notty add choice "${URL}" --private --accept-third-party --use-files --yes
-[[ "${rc}" -eq 0 ]] && ! git config --file "${HOME}/.gitconfig" --get core.editor >/dev/null \
+[[ "${rc}" -eq 0 ]] && ! git config --file "${HOME}/.gitconfig" --get init.defaultBranch >/dev/null \
     && [[ "$(git config --file "${HOME}/.gitconfig" --get user.name)" == "Fixture" ]] \
     && ok "--use-files --yes: no questions, workbench's files, your identity kept" || { fail "--use-files --yes (rc ${rc})"; cat "${OUT}"; }
 
@@ -314,6 +315,13 @@ run_notty update choice
     && ! grep -q '>>> workbench choice/gitconfig under >>>' "${HOME}/.gitconfig" 2>/dev/null \
     && [[ "$(cd "${HOME}" && git config --get init.defaultBranch)" == "trunk" ]] \
     && ok "no new version: the block still moves to ~/.config/git/config" || { fail "no-change sync (rc ${rc})"; cat "${OUT}"; }
+
+# ── restore gives back a file with no final newline exactly ────────────────
+new_home nonewline; printf 'set -g mouse off' > "${HOME}/.tmux.conf"; cp "${HOME}/.tmux.conf" "${WORK}/nn0"
+run_notty add choice "${URL}" --private --accept-third-party --use-files --yes
+run_notty files restore choice all --yes
+[[ "${rc}" -eq 0 ]] && cmp -s "${HOME}/.tmux.conf" "${WORK}/nn0" \
+    && ok "use, then restore: a file with no final newline comes back byte for byte" || { fail "restore newline (rc ${rc})"; cat "${OUT}"; }
 
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
