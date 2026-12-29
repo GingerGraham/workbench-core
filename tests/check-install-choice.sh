@@ -323,6 +323,27 @@ run_notty files restore choice all --yes
 [[ "${rc}" -eq 0 ]] && cmp -s "${HOME}/.tmux.conf" "${WORK}/nn0" \
     && ok "use, then restore: a file with no final newline comes back byte for byte" || { fail "restore newline (rc ${rc})"; cat "${OUT}"; }
 
+# ── use, skip, restore: every kind of file comes back ───────────────────────
+new_home skiprestore; seed_user_files
+cp "${HOME}/.gitconfig" "${WORK}/g0"; cp "${HOME}/.tmux.conf" "${WORK}/t0"; cp "${HOME}/.config/starship.toml" "${WORK}/s0"
+run_notty add choice "${URL}" --private --accept-third-party --use-files --yes
+run_notty files policy choice tmux.conf skip
+run_notty files policy choice gitconfig skip
+run_notty files policy choice starship.toml skip
+run_notty files restore choice all --yes
+[[ "${rc}" -eq 0 ]] && cmp -s "${HOME}/.gitconfig" "${WORK}/g0" && cmp -s "${HOME}/.tmux.conf" "${WORK}/t0" \
+    && cmp -s "${HOME}/.config/starship.toml" "${WORK}/s0" \
+    && ok "use, skip, restore all: gitconfig, tmux.conf and starship.toml are yours again" || { fail "use, skip, restore (rc ${rc})"; cat "${OUT}"; for f in .gitconfig .tmux.conf .config/starship.toml; do echo "--- ${f}"; cat "${HOME}/${f}"; done; }
+
+# ── the file deleted after 'use' and 'skip': restore still puts it back ──────
+new_home gone; seed_user_files; cp "${HOME}/.tmux.conf" "${WORK}/t0"
+run_notty add choice "${URL}" --private --accept-third-party --use-files --yes
+run_notty files policy choice tmux.conf skip
+rm -f "${HOME}/.tmux.conf"
+run_notty files restore choice tmux.conf --yes
+[[ "${rc}" -eq 0 ]] && cmp -s "${HOME}/.tmux.conf" "${WORK}/t0" \
+    && ok "use, skip, delete, restore: your file comes back" || { fail "restore a deleted file (rc ${rc})"; cat "${OUT}"; }
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

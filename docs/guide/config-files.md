@@ -55,6 +55,8 @@ wb files use git gitconfig             # back up your file, then use workbench's
 wb files restore git gitconfig         # remove the block, and put back what 'use' backed up
 ```
 
+`restore` also works after `use` and then `policy ... skip`: the block is already gone, and `restore` puts back what `use` replaced.
+
 What `use` removes from your file depends on the tool. The preview lists it before anything changes.
 
 - **git:** only the settings workbench's defaults also set, such as `pull.rebase`. Your logins, signing, aliases and everything else stay. They are removed from both `~/.config/git/config` and `~/.gitconfig` when you have settings in both.

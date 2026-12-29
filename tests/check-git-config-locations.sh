@@ -388,6 +388,49 @@ files use "${M}" gitconfig --yes; files restore "${M}" gitconfig --yes
 [[ "$(get pull.rebase)" == "merges" && "$(blocks "${G}" over)" == 1 ]] && git config --file "${G}" --list >/dev/null \
     && ok "31: restore with no final newline: the over block stays on its own lines" || { fail "31: block after unterminated line"; show; }
 
+# ── 32–38. 'use', then the block goes, then 'restore' ───────────────────────
+reset_case; use_start; files use "${M}" gitconfig --yes; files policy "${M}" gitconfig skip
+grep -q "wb files restore ${M} gitconfig" "${WORK}/out" \
+    && ok "32: skip after use says how to get your settings back" || { fail "32: hint"; cat "${WORK}/out"; }
+files restore "${M}" gitconfig --yes
+[[ "$(get pull.rebase)" == "merges" ]] && kept && ! grep -q "remove workbench's" "${WORK}/out" \
+    && ok "32: restore after skip puts them back" || { fail "32: use, skip, restore"; cat "${WORK}/out"; show; }
+files restore "${M}" gitconfig --yes
+grep -q "nothing of workbench's to restore" "${WORK}/out" && ! grep -q "about to put back" "${WORK}/out" \
+    && ok "33: a second restore says there's nothing, with no preview" || { fail "33: second restore"; cat "${WORK}/out"; }
+deploy_snap
+[[ "$(blocks "${G}" under)" == 0 && "$(get pull.rebase)" == "merges" ]] \
+    && ok "33: and the block stays out" || { fail "33: block came back"; show; }
+
+reset_case; xdg_settings; cp "${X}" "${WORK}/x-orig"; use_start
+files use "${M}" gitconfig --yes; files policy "${M}" gitconfig skip; files restore "${M}" all --yes
+cmp -s "${G}" "${WORK}/g-orig" && cmp -s "${X}" "${WORK}/x-orig" \
+    && ok "34: both files, use, skip, restore all: both back unchanged" || { fail "34: both files"; cat "${WORK}/out"; show; }
+
+reset_case; use_start; files use "${M}" gitconfig --yes; files policy "${M}" gitconfig skip
+git config --file "${G}" alias.added log; files restore "${M}" gitconfig --yes
+[[ "$(get alias.added)" == "log" ]] && grep -q "added since" "${WORK}/out" \
+    && ok "35: a setting added after skip is kept, and the backup is named" || { fail "35: added after skip"; cat "${WORK}/out"; show; }
+
+reset_case; use_start; files policy "${M}" gitconfig skip
+grep -q "wb files restore" "${WORK}/out" && fail "36: hint without a backup" || ok "36: skip without use: no hint"
+files restore "${M}" gitconfig --yes
+grep -q "nothing of workbench's to restore" "${WORK}/out" \
+    && ok "36: and nothing to restore" || { fail "36: restore"; cat "${WORK}/out"; }
+
+# You edited the block after 'use': it's yours, and restore leaves it.
+reset_case; use_start; files use "${M}" gitconfig --yes
+awk '/>>> workbench .*under/ { inb = 1 } inb && /path =/ { inb = 0; next } { print }' "${G}" > "${WORK}/t"; cat "${WORK}/t" > "${G}"
+deploy_snap; cp "${G}" "${WORK}/edited"; files restore "${M}" gitconfig --yes
+cmp -s "${G}" "${WORK}/edited" && ok "37: a block you edited is left alone" || { fail "37: edited block"; cat "${WORK}/out"; show; }
+
+# You deleted the block after 'use': the backup can still be put back.
+reset_case; use_start; files use "${M}" gitconfig --yes
+awk '/>>> workbench .*under/ { inb = 1 } !inb { print } /<<< workbench .*under/ { inb = 0 }' "${G}" > "${WORK}/t"; cat "${WORK}/t" > "${G}"
+deploy_snap; files restore "${M}" gitconfig --yes
+[[ "$(get pull.rebase)" == "merges" && "$(blocks "${G}" under)" == 0 ]] && kept \
+    && ok "38: a block you deleted: restore puts your settings back" || { fail "38: deleted block"; cat "${WORK}/out"; show; }
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."
