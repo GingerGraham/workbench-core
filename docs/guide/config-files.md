@@ -51,9 +51,15 @@ To manage blocks, refer to them by the tool's name: `gitconfig`, `ssh_config`, `
 ```sh
 wb files policy git gitconfig skip     # remove the block and stop adding it
 wb add git --skip-layer gitconfig      # never add it in the first place
-wb files use git gitconfig             # back up your file and keep only workbench's block
+wb files use git gitconfig             # back up your file, then use workbench's settings
 wb files restore git gitconfig         # remove the block, and put back what 'use' backed up
 ```
+
+What `use` removes from your file depends on the tool. The preview lists it before anything changes.
+
+- **git:** only the settings workbench's defaults also set, such as `pull.rebase`. Your logins, signing, aliases and everything else stay. They are removed from both `~/.config/git/config` and `~/.gitconfig` when you have settings in both.
+- **ssh:** your global defaults. Your hosts and `Include` lines stay.
+- **tmux and vim:** everything. Only workbench's block is left.
 
 If your config file is a symlink (managed with stow or chezmoi, for example), `wb files resolve` asks whether to write the block through the link or skip it.
 

@@ -1071,7 +1071,10 @@ workbench_layers_awaits_review() {
 # 'Use workbench's' replaces the user's opinions, not their data. What's
 # carried from the user's file into the new one, the full original backed
 # up first in every case:
-#   gitconfig    every [user] section, all keys — below the top block
+#   gitconfig    everything except the settings the module's own file sets
+#                (_wb_layers_git_default_keys) — below the top block. The
+#                same settings go from ~/.gitconfig when the block is in
+#                ~/.config/git/config, or they would still win.
 #   ssh_config   top-level Include lines, and every Host/Match block whose
 #                pattern isn't exactly '*' or 'all' — above the bottom
 #                block, in their original order. The user's global defaults
@@ -1079,22 +1082,177 @@ workbench_layers_awaits_review() {
 #                what workbench's defaults replace.
 #   tmux.conf, vimrc   nothing
 
-# _wb_layers_carry <tool> <file> <out> [<notes-out>]
+# _wb_layers_git_default_keys <source>
+# The settings a gitconfig layer's file sets itself, one name per line. Not
+# what it includes: workbench-git's ignore and attributes settings have their
+# own entries, and their own 'wb files use'.
+_wb_layers_git_default_keys() {
+    command -v git &>/dev/null || return 0
+    git config --file "$1" --name-only --list 2>/dev/null \
+        | grep -viE '^include(if\..*)?\.path$' | sort -u
+}
+
+# _wb_layers_git_overlap <file> <source>
+# The settings both <file> (outside workbench blocks) and <source> set.
+_wb_layers_git_overlap() {
+    local file="$1" source="$2" key t
+    [[ -f "${file}" ]] || return 0
+    t="$(mktemp "${TMPDIR:-/tmp}/wb-layer-git.XXXXXX")" || return 1
+    _wb_layers_strip_blocks "${file}" > "${t}"
+    while IFS= read -r key; do
+        [[ -n "${key}" ]] || continue
+        git config --file "${t}" --get-all "${key}" >/dev/null 2>&1 && printf '%s\n' "${key}"
+    done < <(_wb_layers_git_default_keys "${source}")
+    rm -f "${t}"
+}
+
+# _wb_layers_git_replace_summary <file> <source> — for the 'use' preview.
+_wb_layers_git_replace_summary() {
+    local file="$1" source="$2" key any=false
+    if ! command -v git &>/dev/null; then
+        printf "      keep all your settings: git isn't installed, so workbench can't tell which to replace\n"
+        return 0
+    fi
+    while IFS= read -r key; do
+        [[ -n "${key}" ]] || continue
+        any=true
+        printf "      replace %s (yours: %s, workbench's: %s)\n" "${key}" \
+            "$(git config --file "${file}" --get "${key}" 2>/dev/null)" "$(git config --file "${source}" --get "${key}" 2>/dev/null)"
+    done < <(_wb_layers_git_overlap "${file}" "${source}")
+    if [[ "${any}" == "true" ]]; then
+        printf '      keep all your other settings\n'
+    else
+        printf '      keep all your settings: none of them clash\n'
+    fi
+}
+
+# _wb_layers_git_use_other <module> <key> <source>
+# 'use' with the block in ~/.config/git/config: takes the same settings out of
+# ~/.gitconfig, which git reads last. Its backup is recorded in
+# files.displaced, for restore. Every workbench block there stays.
+_wb_layers_git_use_other() {
+    local module="$1" key="$2" source="$3" real="${HOME}/.gitconfig" keys w backup table before_rc=0 after_rc=0
+    # shellcheck disable=SC2088  # a name, in core's own form
+    local name='~/.gitconfig'
+    keys="$(_wb_layers_git_overlap "${real}" "${source}")"
+    [[ -n "${keys}" ]] || return 0
+    if ! _wb_layers_physical_ok "${real}"; then
+        log_error "  ${name}: resolves outside your home directory or into workbench's own state — refusing"
+        return 1
+    fi
+    backup="$(_wb_backup_path_new "${real}" "${module}")" \
+        && cp -p "$(_wb_layers_resolve "${real}")" "${backup}" || {
+        log_error "  failed to back up ${name} — it was not changed"
+        return 1
+    }
+    log_info "  backed up ${name} -> ${backup}"
+    w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer.XXXXXX")" || return 1
+    _wb_layers_validate gitconfig "${real}" || before_rc=$?
+    _wb_layers_split_blocks "${real}" "${w}/top" "${w}/bottom"
+    _wb_layers_carry gitconfig "${real}" "${w}/carry" /dev/null "${source}"
+    cat "${w}/top" "${w}/carry" "${w}/bottom" > "${w}/new"
+    if ! _wb_layers_write gitconfig "${real}" "${w}/new"; then
+        log_error "  failed to write ${name}"
+        rm -rf "${w}"
+        return 1
+    fi
+    _wb_layers_validate gitconfig "${real}" || after_rc=$?
+    if [[ "${after_rc}" -eq 1 && "${before_rc}" -ne 1 ]]; then
+        _wb_layers_write gitconfig "${real}" "${backup}"
+        log_error "  ${name}: git rejects the changed file — put back as it was"
+        rm -rf "${w}"
+        return 1
+    fi
+    rm -rf "${w}"
+    # A second 'use' keeps the first backup: that is the user's original.
+    table="$(workbench_files_displaced_path "${module}")"
+    if ! awk -F'|' -v o="${key}" -v p="${name}" '$1 == o && $2 == p { f = 1 } END { exit !f }' "${table}" 2>/dev/null; then
+        _wb_files_table_put "${table}" '# owner|path|backup' 2 "${name}" "${key}|${name}|${backup}"
+    fi
+    log_info "  ${name}: your $(printf '%s\n' "${keys}" | awk '{ printf "%s%s", (n++ ? ", " : ""), $0 }') removed, so workbench's applies"
+}
+
+# _wb_layers_between_blocks <top> <backup> <bottom>
+# Your lines from <backup> between the workbench blocks there now. With no
+# block to follow them, a missing final newline in <backup> stays missing.
+_wb_layers_between_blocks() {
+    local top="$1" backup="$2" bottom="$3"
+    cat "${top}"
+    if [[ ! -s "${bottom}" && -n "$(tail -c 1 "${backup}")" ]]; then
+        _wb_layers_strip_blocks "${backup}" | awk 'NR > 1 { print "" } { printf "%s", $0 }'
+    else
+        _wb_layers_strip_blocks "${backup}"
+    fi
+    cat "${bottom}"
+}
+
+# _wb_layers_git_restore_other <module> <key>
+# Puts back what _wb_layers_git_use_other backed up, around the workbench
+# blocks there now. Left alone, with a warning, when the user has added
+# settings since.
+_wb_layers_git_restore_other() {
+    local module="$1" key="$2" table o p b real w rc=0
+    table="$(workbench_files_displaced_path "${module}")"
+    [[ -f "${table}" ]] || return 0
+    while IFS='|' read -r o p b; do
+        [[ "${o}" == "${key}" && -f "${b}" ]] || continue
+        real="$(_wb_expand_dest "${p}")"
+        _wb_layers_physical_ok "${real}" || { rc=1; continue; }
+        w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer.XXXXXX")" || return 1
+        : > "${w}/now"
+        [[ -f "${real}" ]] && cat "${real}" > "${w}/now"
+        if _wb_layers_unchanged_since_use gitconfig "${w}/now" "${b}"; then
+            _wb_layers_split_blocks "${w}/now" "${w}/top" "${w}/bottom"
+            _wb_layers_between_blocks "${w}/top" "${b}" "${w}/bottom" > "${w}/new"
+            if _wb_layers_write gitconfig "${real}" "${w}/new"; then
+                log_info "  restored your settings in ${p} from ${b}"
+            else
+                log_error "  failed to restore ${p} from ${b}"
+                rm -rf "${w}"; rc=1
+                continue
+            fi
+        else
+            log_warn "  ${p}: has settings of yours added since — not putting back ${b}; it's still there"
+        fi
+        rm -rf "${w}"
+        _wb_files_table_put "${table}" '# owner|path|backup' 2 "${p}"
+    done < <(grep -v '^#' "${table}")
+    return "${rc}"
+}
+
+# _wb_layers_git_still_set <source>
+# After 'use': warns about a setting that still isn't workbench's, because
+# something else git reads (an [include]d file) sets it.
+_wb_layers_git_still_set() {
+    local source="$1" key want got
+    while IFS= read -r key; do
+        [[ -n "${key}" ]] || continue
+        want="$(git config --file "${source}" --get "${key}" 2>/dev/null)"
+        got="$(unset GIT_DIR; builtin cd / && git config --get "${key}" 2>/dev/null)"
+        [[ "${got}" == "${want}" ]] && continue
+        log_warn "  ${key} is still '${got}': $(unset GIT_DIR; builtin cd / && git config --show-origin --get "${key}" 2>/dev/null | cut -f1 | sed 's/^file://') sets it, and workbench didn't change that file"
+    done < <(_wb_layers_git_default_keys "${source}")
+}
+
+# _wb_layers_carry <tool> <file> <out> [<notes-out>] [<source>]
 # Writes the carried lines of <file> (workbench blocks ignored) to <out>.
+# <source>, the layer's own file, says which settings a gitconfig loses.
 # ssh blocks kept but not obviously host-specific (Match exec, a Host
 # pattern mixing '*' with names) are listed in <notes-out>: kept rather than
 # guessed at.
 _wb_layers_carry() {
-    local tool="$1" file="$2" out="$3" notes="${4:-/dev/null}"
+    local tool="$1" file="$2" out="$3" notes="${4:-/dev/null}" source="${5:-}" key
     : > "${out}"; : > "${notes}"
     [[ -f "${file}" ]] || return 0
     case "${tool}" in
         gitconfig)
-            _wb_layers_strip_blocks "${file}" | awk '
-                { t = tolower($0); sub(/^[ \t]+/, "", t) }
-                t ~ /^\[/ { in_user = (t ~ /^\[user\][ \t]*([#;].*)?$/) }
-                in_user { print }
-            ' > "${out}" ;;
+            _wb_layers_strip_blocks "${file}" > "${out}"
+            [[ -n "${source}" ]] || return 0
+            while IFS= read -r key; do
+                [[ -n "${key}" ]] || continue
+                git config --file "${out}" --unset-all "${key}" 2>/dev/null
+            done < <(_wb_layers_git_default_keys "${source}")
+            return 0 ;;
         ssh_config)
             _wb_layers_strip_blocks "${file}" | awk -v notes="${notes}" '
                 {
@@ -1119,15 +1277,16 @@ _wb_layers_carry() {
 # workbench_layers_carry_summary <target-line>
 # One preview line per kind of thing 'use' would carry over, indented.
 workbench_layers_carry_summary() {
-    local line="$1" w keys names count
+    local line="$1" w names count
     _wb_layers_fields "${line}"
     [[ -f "${WB_L_REAL}" ]] || return 0
+    if [[ "${WB_L_TOOL}" == "gitconfig" ]]; then
+        _wb_layers_git_replace_summary "${WB_L_REAL}" "${WB_L_SOURCE}"
+        return 0
+    fi
     w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer.XXXXXX")" || return 0
     _wb_layers_carry "${WB_L_TOOL}" "$(_wb_layers_resolve "${WB_L_REAL}")" "${w}/carry" "${w}/notes"
     case "${WB_L_TOOL}" in
-        gitconfig)
-            keys="$(awk -F'=' '/^[ \t]*[A-Za-z][A-Za-z0-9-]*[ \t]*=/ { k = $1; gsub(/[ \t]/, "", k); printf "%s%s", (n++ ? ", " : ""), k }' "${w}/carry")"
-            [[ -n "${keys}" ]] && printf '      keep your [user] section (%s)\n' "${keys}" ;;
         ssh_config)
             count="$(grep -ciE '^[[:space:]]*(host|match)([[:space:]]|=)' "${w}/carry")"
             if [[ "${count}" -gt 0 ]]; then
@@ -1225,7 +1384,7 @@ workbench_layers_use() {
     else
         cat "${w}/bottom" "${w}/block" > "${w}/bottom.new" && mv "${w}/bottom.new" "${w}/bottom"
     fi
-    _wb_layers_carry "${WB_L_TOOL}" "${w}/rest" "${w}/carry"
+    _wb_layers_carry "${WB_L_TOOL}" "${w}/rest" "${w}/carry" /dev/null "${WB_L_SOURCE}"
     cat "${w}/top" "${w}/carry" "${w}/bottom" > "${w}/new"
     [[ "${WB_L_TOOL}" == "ssh_config" ]] && chmod go-w "${WB_L_SOURCE}" 2>/dev/null
 
@@ -1241,12 +1400,21 @@ workbench_layers_use() {
         workbench_files_policy_set "${module}" "${WB_L_ID}" default
     fi
     if [[ -s "${w}/carry" ]]; then
-        log_info "  ${WB_L_TARGET}: now workbench's block, with your $([[ "${WB_L_TOOL}" == "gitconfig" ]] && echo "[user] section" || echo "hosts and includes") kept ('wb files restore ${module} ${WB_L_ID}' puts yours back)"
+        log_info "  ${WB_L_TARGET}: now workbench's block, with your $([[ "${WB_L_TOOL}" == "gitconfig" ]] && echo "other settings" || echo "hosts and includes") kept ('wb files restore ${module} ${WB_L_ID}' puts yours back)"
     else
         log_info "  ${WB_L_TARGET}: now only workbench's block ('wb files restore ${module} ${WB_L_ID}' puts yours back)"
     fi
     rm -rf "${w}"
+    rc=0
+    if [[ "${WB_L_TOOL}" == "gitconfig" && "${WB_L_POSITION}" == "under" ]] && command -v git &>/dev/null; then
+        # shellcheck disable=SC2088  # a name, in core's own form
+        if [[ "${WB_L_TARGET}" != '~/.gitconfig' ]]; then
+            _wb_layers_git_use_other "${module}" "${WB_L_KEY}" "${WB_L_SOURCE}" || rc=1
+        fi
+        _wb_layers_git_still_set "${WB_L_SOURCE}"
+    fi
     workbench_files_write_pending "${module}"
+    return "${rc}"
 }
 
 _wb_layers_sha_stdin() {
@@ -1331,15 +1499,10 @@ workbench_layers_restore() {
         fi
         if [[ "${original}" != "-" && "${original}" != "+created" && -f "${original}" ]] \
             && _wb_layers_unchanged_since_use "${tool}" "${w}/rest" "${original}"; then
-            # Put back what 'use' backed up, minus this block if it held one.
-            read -r s e <<< "$(_wb_layers_locate "${original}" \
-                "$(workbench_layers_marker_start "${module}" "${tool}" "${position}")" \
-                "$(workbench_layers_marker_end "${module}" "${tool}" "${position}")")"
-            if [[ "${s}" -gt 0 && "${e}" -gt 0 ]]; then
-                _wb_layers_remove_block "${original}" "${s}" "${e}" > "${w}/rest"
-            else
-                cat "${original}" > "${w}/rest"
-            fi
+            # Put back what 'use' backed up, inside the blocks there now: the
+            # backup's own may since have been restored or updated.
+            _wb_layers_split_blocks "${w}/rest" "${w}/top" "${w}/bottom"
+            _wb_layers_between_blocks "${w}/top" "${original}" "${w}/bottom" > "${w}/rest"
             _wb_layers_write "${tool}" "${real}" "${w}/rest" && log_info "  restored ${target} from ${original}" || rc=1
         elif [[ "${original}" == "+created" ]] && ! grep -q '[^[:space:]]' "${w}/rest"; then
             rm -f "$(_wb_layers_resolve "${real}")" && log_info "  removed ${target} (workbench created it)" || rc=1
@@ -1354,6 +1517,9 @@ workbench_layers_restore() {
     fi
     rm -rf "${w}"
     [[ "${rc}" -eq 0 ]] || return 1
+    if [[ "${tool}" == "gitconfig" ]]; then
+        _wb_layers_git_restore_other "${module}" "${key}" || return 1
+    fi
     workbench_files_ledger_set "${module}" "${key}" layer restored - "${original}"
     workbench_files_policy_set "${module}" "${id}" skip
     workbench_files_write_pending "${module}"
@@ -1369,6 +1535,17 @@ _wb_layers_unchanged_since_use() {
     now="$(_wb_layers_user_text "${rest}")"
     [[ -z "${now}" ]] && return 0
     [[ "${now}" == "$(_wb_layers_user_text "${backup}")" ]] && return 0
+    if [[ "${tool}" == "gitconfig" ]]; then
+        # 'use' only takes settings out. Compared as text, not by working out
+        # which ones again: the module may have changed its defaults since.
+        w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer-git.XXXXXX")" || return 1
+        _wb_layers_user_text "${backup}" > "${w}/then"
+        printf '%s\n' "${now}" > "${w}/now"
+        diff "${w}/then" "${w}/now" > "${w}/diff" || true
+        grep '^>' "${w}/diff" >/dev/null || rc=0
+        rm -rf "${w}"
+        return "${rc}"
+    fi
     w="$(mktemp "${TMPDIR:-/tmp}/wb-layer-carry.XXXXXX")" || return 1
     _wb_layers_carry "${tool}" "${backup}" "${w}"
     [[ "${now}" == "$(_wb_layers_user_text "${w}")" ]] && rc=0

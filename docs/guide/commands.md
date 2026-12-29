@@ -371,6 +371,8 @@ wb files settle                      # put workbench's blocks back where they be
 
 A file can be named by its path (`~/.config/tmux/tmux.conf`), its filename (`tmux.conf`), or, for a block in your own config, the tool's name (`gitconfig`, `ssh_config`, `tmux.conf`, `vimrc`).
 
+For `gitconfig`, `use` replaces only the settings the module also sets. [Your config files](config-files.md) lists what each tool keeps.
+
 Anything that writes shows a preview, says where backups go, and asks first.
 
 ### `wb settings`

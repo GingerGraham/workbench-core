@@ -274,11 +274,18 @@ sed '\\|${start}|,\\|${end}|d' ${q} > ${q%\"}.wb-tmp\" && cat ${q%\"}.wb-tmp\" >
         fi
     done < <(workbench_files_ledger_rows "${module}")
 
-    local displaced_file put_back from
+    local displaced_file owner put_back from
     displaced_file="$(workbench_files_displaced_path "${module}")"
     if [[ -f "${displaced_file}" ]]; then
-        while IFS='|' read -r _ put_back from; do
+        while IFS='|' read -r owner put_back from; do
             [[ -n "${put_back}" && -e "${from}" ]] || continue
+            if [[ "${owner}" == *'#'* ]]; then
+                # A layer's: the file is still in use, so no command to
+                # overwrite it.
+                saved="${saved}  - \`${put_back}\`, as it was before you switched to this module's version: \`$(_wb_uninstall_tilde "${from}")\`
+"
+                continue
+            fi
             saved="${saved}  - \`${put_back}\`, moved aside for this module: \`$(_wb_uninstall_tilde "${from}")\`
 "
             commands="${commands}cp -a $(_wb_uninstall_q "${from}") $(_wb_uninstall_q "${put_back}")  # puts back your own file

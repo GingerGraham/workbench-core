@@ -58,7 +58,7 @@ On a machine where you already have config that a module would touch, such as `~
 | Answer | What happens |
 |---|---|
 | `k` | Keep yours. This is the default. Tools you have no config for keep their own defaults. |
-| `u` | Use workbench's. Yours are backed up first, and your git identity and ssh hosts are carried over. Tools you have no config for get workbench's defaults. |
+| `u` | Use workbench's. Yours are backed up first. Your git settings stay, except the ones workbench also sets, and so do your ssh hosts. Tools you have no config for get workbench's defaults. |
 | `c` | Choose for each file: keep, use, or skip. |
 | `d` | Show the differences, then ask again. |
 | `q` | Quit. Nothing is changed, and the next `wb update` asks again. |
