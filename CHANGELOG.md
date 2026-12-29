@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.49.1] - 2026-12-29
+
 ### Fixed
 
 - **`wb files` commands act on git's defaults block where it is** after you
