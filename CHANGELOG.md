@@ -4,6 +4,8 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+## [2.49.2] - 2026-12-29
+
 ### Fixed
 
 - **`wb files use git gitconfig` keeps your logins, signing and aliases.** It
