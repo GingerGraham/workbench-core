@@ -860,6 +860,9 @@ workbench_layers_apply() {
         _wb_layers_fields "${line}"
         workbench_layers_remove_block "${module}" "${line}" || return 1
         [[ "${state}" == "restored" ]] || workbench_files_ledger_set "${module}" "${WB_L_KEY}" layer user - "${original}"
+        if [[ "${state}" == "active" ]] && workbench_layers_restorable "${module}" "${WB_L_KEY}" >/dev/null; then
+            log_info "  the settings 'wb files use' replaced are still in the backup: 'wb files restore ${module} ${WB_L_ID}' puts them back"
+        fi
         return 0
     fi
     # 1b. git's defaults move out of ~/.gitconfig when the user's settings
@@ -1460,18 +1463,43 @@ workbench_layers_resolve() {
     workbench_files_write_pending "${module}"
 }
 
+# workbench_layers_restorable <module> <ledger-key>
+# Prints what 'restore' has to do for a layer, and returns 1 when it's nothing:
+#   block    core's block is in the file
+#   backup   the block is gone (skipped, or you deleted it), and what 'use'
+#            replaced is still only in the backup
+workbench_layers_restorable() {
+    local module="$1" key="$2" row state original tool position s e
+    row="$(workbench_files_ledger_get "${module}" "${key}")"
+    [[ -n "${row}" ]] || return 1
+    IFS='|' read -r _ _ state _ original _ <<< "${row}"
+    case "${state}" in
+        active) echo block; return 0 ;;
+        user|removed) ;;
+        *) return 1 ;;
+    esac
+    [[ "${original}" != "-" && "${original}" != "+created" && -f "${original}" ]] || return 1
+    # Markers still there: a block you edited. It's yours now.
+    tool="$(_wb_layers_tool_for_target "${key%#*}")"
+    position="${key##*#}"
+    read -r s e <<< "$(_wb_layers_locate "$(_wb_expand_dest "${key%#*}")" \
+        "$(workbench_layers_marker_start "${module}" "${tool}" "${position}")" \
+        "$(workbench_layers_marker_end "${module}" "${tool}" "${position}")")"
+    [[ "${s:-0}" -gt 0 || "${e:-0}" -gt 0 ]] && return 1
+    echo backup
+}
+
 # workbench_layers_restore <module> <ledger-key>
 # Removes the block. A backed-up original ('wb files use') is put back when
 # nothing of the user's has appeared since; a file core created is deleted
 # when nothing but blocks remains. The user's lines are never removed. Ends
 # 'restored' with policy skip. 3 when there's nothing of workbench's here.
 workbench_layers_restore() {
-    local module="$1" key="$2" row state original line target real tool position id s e w rc=0
+    local module="$1" key="$2" row original line target real tool position id s e w rc=0
     row="$(workbench_files_ledger_get "${module}" "${key}")"
     [[ -z "${row}" ]] && return 3
-    state="$(printf '%s\n' "${row}" | awk -F'|' '{ print $3 }')"
     original="$(printf '%s\n' "${row}" | awk -F'|' '{ print $5 }')"
-    [[ "${state}" == "active" ]] || return 3
+    workbench_layers_restorable "${module}" "${key}" >/dev/null || return 3
     target="${key%#*}"
     position="${key##*#}"
     real="$(_wb_expand_dest "${target}")"
@@ -1488,14 +1516,19 @@ workbench_layers_restore() {
     fi
 
     w="$(mktemp -d "${TMPDIR:-/tmp}/wb-layer.XXXXXX")" || return 1
-    if [[ -f "${real}" ]]; then
-        read -r s e <<< "$(_wb_layers_locate "${real}" \
-            "$(workbench_layers_marker_start "${module}" "${tool}" "${position}")" \
-            "$(workbench_layers_marker_end "${module}" "${tool}" "${position}")")"
-        if [[ "${s}" -gt 0 && "${e}" -gt 0 ]]; then
-            _wb_layers_remove_block "${real}" "${s}" "${e}" > "${w}/rest"
-        else
-            cat "${real}" > "${w}/rest"
+    # A file deleted since 'use' counts as empty: the backup still goes back.
+    if [[ -f "${real}" || -f "${original}" ]]; then
+        s=0; e=0
+        : > "${w}/rest"
+        if [[ -f "${real}" ]]; then
+            read -r s e <<< "$(_wb_layers_locate "${real}" \
+                "$(workbench_layers_marker_start "${module}" "${tool}" "${position}")" \
+                "$(workbench_layers_marker_end "${module}" "${tool}" "${position}")")"
+            if [[ "${s}" -gt 0 && "${e}" -gt 0 ]]; then
+                _wb_layers_remove_block "${real}" "${s}" "${e}" > "${w}/rest"
+            else
+                cat "${real}" > "${w}/rest"
+            fi
         fi
         if [[ "${original}" != "-" && "${original}" != "+created" && -f "${original}" ]] \
             && _wb_layers_unchanged_since_use "${tool}" "${w}/rest" "${original}"; then

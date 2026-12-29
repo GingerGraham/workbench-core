@@ -3433,7 +3433,8 @@ _wb_files_preview_restore() {
     IFS='|' read -r _ kind state sha original _ _ <<< "${row}"
     if [[ "${kind}" == "layer" ]]; then
         printf '  %s:\n' "$(_wb_files_display_path "${dest%#*}")"
-        printf '      remove workbench'"'"'s %s block (your settings stay)\n' "${dest##*#}"
+        [[ "$(workbench_layers_restorable "${module}" "${dest}")" == "block" ]] \
+            && printf '      remove workbench'"'"'s %s block (your settings stay)\n' "${dest##*#}"
         if [[ "${original}" == "+created" ]]; then
             printf '      remove the file if nothing else is left in it (workbench created it)\n'
         elif [[ -n "${original}" && "${original}" != "-" ]]; then
@@ -3477,7 +3478,11 @@ _wb_files_preview_restore() {
 # not overrides_src (the user's, D48 — only by name), and not a child of a
 # converted directory (restoring the directory restores its children).
 _wb_files_restore_all_dests() {
-    local module="$1"
+    local module="$1" key
+    # Layers whose block is gone, with a backup still to put back.
+    while IFS= read -r key; do
+        [[ "$(workbench_layers_restorable "${module}" "${key}")" == "backup" ]] && printf '%s\n' "${key}"
+    done < <(workbench_files_ledger_rows "${module}" | awk -F'|' '$2 == "layer" { print $1 }')
     workbench_files_ledger_rows "${module}" | awk -F'|' '
         $3 == "converted" { conv[++n] = $1 "/" }
         { rows[++r] = $0 }
@@ -3485,6 +3490,7 @@ _wb_files_restore_all_dests() {
             for (i = 1; i <= r; i++) {
                 split(rows[i], f, "|")
                 if (f[2] == "overrides" || f[3] == "user" || f[3] == "restored") continue
+                if (f[2] == "layer" && f[3] != "active") continue
                 child = 0
                 for (j = 1; j <= n; j++) if (index(f[1], conv[j]) == 1) child = 1
                 if (!child) print f[1]
@@ -3510,6 +3516,12 @@ _wb_files_restore_run() {
         IFS='|' read -r _ _ dest _ <<< "${line}"
         if [[ -z "$(workbench_files_ledger_get "${module}" "${dest}")" ]]; then
             log_info "${label}: nothing of workbench's to restore at $(_wb_files_display_path "${dest}")"
+            return 0
+        fi
+        # Before the preview, so it never promises what won't happen.
+        if [[ "$(workbench_files_ledger_field "${module}" "${dest}" 2)" == "layer" ]] \
+            && ! workbench_layers_restorable "${module}" "${dest}" >/dev/null; then
+            log_info "${label}: nothing of workbench's to restore at $(_wb_files_display_path "${dest%#*}")"
             return 0
         fi
         dests=("${dest}")

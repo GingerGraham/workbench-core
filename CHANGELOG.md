@@ -4,6 +4,14 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb files restore` puts your settings back after `use` and then `policy
+  ... skip`.** It used to show a preview, then say there was nothing to
+  restore, and `restore ... all` and `wb remove --restore` skipped these files
+  without saying. The same applies to a block or file you deleted after `use`.
+  `skip` now says how to get your settings back.
+
 ## [2.49.2] - 2026-12-29
 
 ### Fixed
