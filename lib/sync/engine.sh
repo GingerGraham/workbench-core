@@ -897,6 +897,10 @@ workbench_sync_module() {
             workbench_module_conf_set "${name}" PENDING_SHA ""
             workbench_module_conf_set "${name}" PENDING_SINCE ""
         fi
+        # Config blocks go back into place even without a new version: the
+        # user may have added settings to a file since (D82, D195).
+        workbench_layers_settle "${name}" || true
+        workbench_files_write_pending "${name}"
         workbench_run_post_deploy_hook "${name}" "${reason}" "false" "${is_first}"
         _wb_engine_services "${name}" "${reason}"
         return 0

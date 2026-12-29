@@ -4,6 +4,16 @@ All notable changes to `workbench-core` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`wb files` commands act on git's defaults block where it is** after you
+  add settings to `~/.config/git/config`. `policy ... skip` and `restore`
+  remove it from `~/.gitconfig`, `status` names the right file, and `use`
+  moves it first. `skip` also removes a block that 2.49.0 left behind.
+- **The block moves at the next scheduled update check**, not the module's
+  next release. `wb files settle git` moves it straight away. The same check
+  now puts any module's out-of-place block back.
+
 ## [2.49.0] - 2026-12-27
 
 ### Added

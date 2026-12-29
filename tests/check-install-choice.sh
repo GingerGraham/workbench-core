@@ -303,6 +303,18 @@ grep -q "stub-wb: asked, answer 'k', args: install --bundle minimal" "${OUT}" \
     && ok "bootstrap via 'cat bootstrap.sh | bash -s -- --bundle minimal' with a pty: the question reaches the terminal" \
     || { fail "bootstrap pipe+pty (rc ${rc})"; cat "${OUT}"; }
 
+# ── a sync that finds no new version still moves git's block ────────────────
+new_home later
+run_notty add choice "${URL}" --private --accept-third-party
+mkdir -p "${HOME}/.config/git"; printf '[init]\n\tdefaultBranch = trunk\n' > "${HOME}/.config/git/config"
+sha_before="$(conf_of choice RESOLVED_SHA)"
+run_notty update choice
+[[ -n "${sha_before}" && "$(conf_of choice RESOLVED_SHA)" == "${sha_before}" ]] \
+    && grep -q '>>> workbench choice/gitconfig under >>>' "${HOME}/.config/git/config" \
+    && ! grep -q '>>> workbench choice/gitconfig under >>>' "${HOME}/.gitconfig" 2>/dev/null \
+    && [[ "$(cd "${HOME}" && git config --get init.defaultBranch)" == "trunk" ]] \
+    && ok "no new version: the block still moves to ~/.config/git/config" || { fail "no-change sync (rc ${rc})"; cat "${OUT}"; }
+
 echo
 if [[ "${FAILED}" -eq 0 ]]; then
     echo "All ${check_no} checks passed."

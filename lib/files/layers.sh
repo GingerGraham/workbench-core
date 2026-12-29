@@ -196,22 +196,16 @@ workbench_layers_id() {
 # (_wb_layers_git_move) while it is active; edited, removed, restored or
 # skipped, the user has decided, and it stays where it is recorded.
 workbench_layers_target() {
-    local module="$1" tool="$2" position="$3" c xdg
+    local module="$1" tool="$2" position="$3" c
     if [[ "${tool}" == "gitconfig" && "${position}" == "under" ]]; then
         c="$(_wb_layers_git_xdg_recorded "${module}")"
         if [[ -n "${c}" ]]; then
             printf '%s\n' "${c}"; return 0
         fi
-        xdg="$(_wb_layers_git_xdg_target)"
-        # Outside your home directory (XDG_CONFIG_HOME) core doesn't write:
-        # stay in ~/.gitconfig rather than fail the deploy.
-        if _wb_layers_physical_ok "$(_wb_expand_dest "${xdg}")" \
-            && _wb_layers_has_user_lines "$(_wb_expand_dest "${xdg}")" "$(_wb_layers_comment_class gitconfig)"; then
-            # shellcheck disable=SC2088  # a ledger key
-            case "$(workbench_files_policy_get "${module}" gitconfig)/$(workbench_files_ledger_field "${module}" '~/.gitconfig#under' 3)" in
-                skip/*|*/user|*/removed|*/restored) ;;
-                *) printf '%s\n' "${xdg}"; return 0 ;;
-            esac
+        # shellcheck disable=SC2088  # a ledger key
+        if [[ -z "$(workbench_files_ledger_get "${module}" '~/.gitconfig#under')" ]] \
+            && _wb_layers_git_xdg_wanted "${module}"; then
+            _wb_layers_git_xdg_target; return 0
         fi
     fi
     while IFS= read -r c; do
@@ -225,6 +219,58 @@ workbench_layers_target() {
         fi
     done < <(_wb_layers_candidates "${tool}")
     _wb_layers_default_target "${tool}"
+}
+
+# True when git's defaults belong in the user's ~/.config/git/config: it holds
+# settings of theirs, core may write there, and the layer isn't skipped.
+_wb_layers_git_xdg_wanted() {
+    local real
+    [[ "$(workbench_files_policy_get "$1" gitconfig)" == "skip" ]] && return 1
+    real="$(_wb_expand_dest "$(_wb_layers_git_xdg_target)")"
+    _wb_layers_physical_ok "${real}" \
+        && _wb_layers_has_user_lines "${real}" "$(_wb_layers_comment_class gitconfig)"
+}
+
+# _wb_layers_git_drop_stray <module>
+# core 2.49.0 recorded 'skip' against ~/.config/git/config while the block was
+# still active in ~/.gitconfig, and left it there. Take it out.
+_wb_layers_git_drop_stray() {
+    # shellcheck disable=SC2088  # ledger keys
+    local key='~/.gitconfig#under'
+    [[ "${WB_L_ID}" == "gitconfig" && "${WB_L_KEY}" != "${key}" ]] || return 0
+    [[ "$(workbench_files_ledger_field "$1" "${key}" 3)" == "active" ]] || return 0
+    workbench_layers_remove_block "$1" "gitconfig||${key}|layer|managed||layer|-" || return 1
+    workbench_files_ledger_delete "$1" "${key}"
+}
+
+# _wb_layers_git_due <module> <key> — git's 'under' block is active in
+# ~/.gitconfig and belongs in ~/.config/git/config.
+_wb_layers_git_due() {
+    # shellcheck disable=SC2088  # a ledger key
+    [[ "$2" == '~/.gitconfig#under' ]] || return 1
+    [[ "$(workbench_files_ledger_field "$1" "$2" 3)" == "active" ]] || return 1
+    _wb_layers_git_xdg_wanted "$1"
+}
+
+# workbench_layers_use_line <module> <target-line> — the line 'use' will act
+# on, for its preview: the block moves first when it is due to.
+workbench_layers_use_line() {
+    _wb_layers_fields "$2"
+    if _wb_layers_git_due "$1" "${WB_L_KEY}"; then
+        printf '%s||%s#under|layer|managed||layer|%s\n' "${WB_L_ID}" "$(_wb_layers_git_xdg_target)" "${WB_L_SOURCE}"
+    else
+        printf '%s\n' "$2"
+    fi
+}
+
+# _wb_layers_git_relocate <module>
+# The current layer (WB_L_*) is git's 'under' block, active in ~/.gitconfig,
+# and it belongs in ~/.config/git/config: point WB_L_* there and take the
+# block out of ~/.gitconfig. Returns as _wb_layers_git_move does.
+_wb_layers_git_relocate() {
+    _wb_layers_git_due "$1" "${WB_L_KEY}" || return 0
+    _wb_layers_fields "$(workbench_layers_use_line "$1" "${WB_L_ID}||${WB_L_KEY}|layer|managed||layer|${WB_L_SOURCE}")"
+    _wb_layers_git_move "$1"
 }
 
 # git's second per-user file, ~/-form.
@@ -810,18 +856,24 @@ workbench_layers_apply() {
     # 1. policy
     if [[ "${policy}" == "skip" ]]; then
         [[ "${mode}" == "settle" ]] && return 0
+        _wb_layers_git_drop_stray "${module}" || return 1
+        _wb_layers_fields "${line}"
         workbench_layers_remove_block "${module}" "${line}" || return 1
         [[ "${state}" == "restored" ]] || workbench_files_ledger_set "${module}" "${WB_L_KEY}" layer user - "${original}"
         return 0
     fi
     # 1b. git's defaults move out of ~/.gitconfig when the user's settings
-    #     are in ~/.config/git/config
-    if [[ "${mode}" != "settle" ]]; then
-        _wb_layers_git_move "${module}" || rc=$?
+    #     are in ~/.config/git/config — on a settle too
+    # shellcheck disable=SC2088  # ledger keys
+    if [[ "${WB_L_KEY}" == '~/.gitconfig#under' ]]; then
+        _wb_layers_git_relocate "${module}" || rc=$?
         # 3: you removed or edited the block; it stays as you left it
         [[ "${rc}" -eq 3 ]] && return 0
         [[ "${rc}" -eq 0 ]] || return 1
-        _wb_layers_fields "${line}"
+        if [[ "${WB_L_KEY}" != '~/.gitconfig#under' ]]; then
+            # moved: a first apply at the new target
+            mode="" state="" original="-" row=""
+        fi
     fi
     # 2. a symlinked target (stow, chezmoi, yadm) — only with consent
     if [[ -L "${WB_L_REAL}" && "${policy}" != "managed" ]]; then
@@ -1122,7 +1174,12 @@ _wb_layers_user_text() {
 # to write through it (policy managed); otherwise the per-layer policy is
 # cleared.
 workbench_layers_use() {
-    local module="$1" line="$2" row original w existed=false before_rc=0 start end s e backup
+    local module="$1" line="$2" row original w existed=false before_rc=0 start end s e backup rc=0
+    _wb_layers_fields "${line}"
+    _wb_layers_git_relocate "${module}" || rc=$?
+    [[ "${rc}" -eq 1 ]] && return 1
+    # Moved: everything below, and the ledger, uses the new target.
+    [[ "${rc}" -eq 0 ]] && line="${WB_L_ID}||${WB_L_KEY}|layer|managed||layer|${WB_L_SOURCE}"
     _wb_layers_fields "${line}"
     if ! _wb_layers_physical_ok "${WB_L_REAL}"; then
         log_error "  ${WB_L_TARGET}: resolves outside your home directory or into workbench's own state — refusing"

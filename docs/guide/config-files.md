@@ -42,7 +42,7 @@ The block sits where your own settings override it: before them for git, tmux an
 
 git reads `~/.config/git/config` and then `~/.gitconfig`. If `~/.config/git/config` holds settings of yours, the block of defaults goes at its top instead, so your settings in either file win. Workbench never creates that file. Blocks that are meant to win over your settings stay in `~/.gitconfig`.
 
-If you add settings to `~/.config/git/config` after installing, the block moves there the next time the module updates.
+If you add settings to `~/.config/git/config` after installing, the block moves there at the next scheduled update check. To move it now, run `wb files settle git`.
 
 `wb files status` lists every block under "Layers".
 
