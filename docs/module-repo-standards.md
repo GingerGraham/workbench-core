@@ -163,7 +163,7 @@ docs/dev/*.md             design notes, internals, interfaces for other modules.
 - Topic filenames: lowercase letters, digits and `-` only, starting with a letter or digit. Core ignores anything else.
 - `docs/dev/` is a subdirectory, so core never lists it as a topic (it only reads `docs/*.md`). It's the only place D-numbers, Core API names and design rationale may appear.
 - No `HELP.md`. `wb module docs <module>` shows the README, which is now the landing page.
-- `workbench-ai` is the exception: README only, no `docs/`. It has five installers and nothing else to explain.
+- `workbench-ai` is the exception: no `docs/tools.md` or `docs/reference.md`. Its installers are covered in the README, and `docs/` holds only the Context guides.
 
 ### README (landing page)
 
