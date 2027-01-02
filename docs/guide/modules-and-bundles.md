@@ -37,7 +37,7 @@ wb install --bundle server
 | [`iac`](https://github.com/GingerGraham/workbench-iac) | Terraform/OpenTofu/Terragrunt/Ansible aliases and installers |
 | [`containers`](https://github.com/GingerGraham/workbench-containers) | Docker/Podman/Kubernetes aliases and installers |
 | [`security`](https://github.com/GingerGraham/workbench-security) | Security scanners, signing tooling, password manager CLIs/apps, and LUKS2+TPM2 disk encryption management |
-| [`ai`](https://github.com/GingerGraham/workbench-ai) | Installers for AI CLIs (Claude Code, GitHub Copilot CLI, Antigravity, Specify/spec-kit) |
+| [`ai`](https://github.com/GingerGraham/workbench-ai) | Installers for AI CLIs (Claude Code, GitHub Copilot CLI, Antigravity, Specify/spec-kit), and what agents' command sandboxes need on Linux |
 | [`desktop`](https://github.com/GingerGraham/workbench-desktop) | GUI desktop app installers and Flatpak |
 | [`devtools`](https://github.com/GingerGraham/workbench-devtools) | Go/Python/Node dev environment wiring, plus nvm/Edit/jq/uv/mise/snapd and code editor (VS Code, Zed) installers |
 | [`distro`](https://github.com/GingerGraham/workbench-distro) | Distro updates, release upgrades and DNF tuning: `distro-update`, `distro-upgrade`, `dnf-update`, `apt-update`, and per-distribution release-upgrade commands |
